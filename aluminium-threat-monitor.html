@@ -1,0 +1,3333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aluminium Smelter Threat Monitor</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #232733;
+    --border: #2e3348;
+    --text: #e2e4ec;
+    --text-dim: #8a8fa8;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --blue: #60a5fa;
+    --accent: #818cf8;
+    --orange: #fb923c;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+
+  .header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+  .header h1 { font-size: 1.3rem; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .header h1 span { font-size: 1.5rem; }
+  .header-right { display: flex; align-items: center; gap: 16px; font-size: 0.85rem; color: var(--text-dim); }
+
+  .threat-badge { padding: 6px 16px; border-radius: 20px; font-weight: 700; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.5px; }
+  .threat-green { background: rgba(52,211,153,0.15); color: var(--green); border: 1px solid rgba(52,211,153,0.3); }
+  .threat-amber { background: rgba(251,191,36,0.15); color: var(--amber); border: 1px solid rgba(251,191,36,0.3); }
+  .threat-red { background: rgba(248,113,113,0.15); color: var(--red); border: 1px solid rgba(248,113,113,0.3); }
+
+  .main { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px 24px; max-width: 1600px; margin: 0 auto; }
+  .full-width { grid-column: 1 / -1; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .card-header { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .card-header h2 { font-size: 0.95rem; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .card-body { padding: 16px 18px; }
+
+  .news-item { padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .news-item:last-child { border-bottom: none; }
+  .news-item a { color: var(--blue); text-decoration: none; font-weight: 500; font-size: 0.9rem; }
+  .news-item a:hover { text-decoration: underline; }
+  .news-meta { display: flex; gap: 10px; margin-top: 4px; font-size: 0.78rem; color: var(--text-dim); align-items: center; flex-wrap: wrap; }
+  .news-tag { padding: 1px 8px; border-radius: 10px; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; }
+  .tag-critical { background: rgba(248,113,113,0.15); color: var(--red); }
+  .tag-warning { background: rgba(251,191,36,0.15); color: var(--amber); }
+  .tag-watch { background: rgba(96,165,250,0.15); color: var(--blue); }
+  .tag-info { background: rgba(129,140,248,0.15); color: var(--accent); }
+  .tag-smelter-match { background: rgba(251,146,60,0.15); color: var(--orange); }
+
+  .smelter-region { margin-bottom: 16px; }
+  .smelter-region:last-child { margin-bottom: 0; }
+  .region-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  .region-name { font-weight: 600; font-size: 0.9rem; }
+  .region-capacity { font-size: 0.8rem; color: var(--text-dim); }
+
+  .smelter-row { display: grid; grid-template-columns: 1fr 100px 90px 80px; align-items: center; padding: 6px 0; font-size: 0.82rem; gap: 8px; }
+  .smelter-row:hover { background: rgba(255,255,255,0.04); border-radius: 4px; }
+  .smelter-name { font-weight: 500; }
+  .smelter-owner { color: var(--text-dim); font-size: 0.75rem; }
+  .capacity-bar { height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+  .capacity-fill { height: 100%; border-radius: 3px; transition: width 0.3s; }
+
+  .status-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .status-running { background: var(--green); box-shadow: 0 0 6px rgba(52,211,153,0.4); }
+  .status-curtailed { background: var(--amber); box-shadow: 0 0 6px rgba(251,191,36,0.4); }
+  .status-offline { background: var(--red); box-shadow: 0 0 6px rgba(248,113,113,0.4); }
+
+  .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .stat-card { background: var(--surface2); border-radius: 8px; padding: 14px; text-align: center; }
+
+  .stat-value { font-size: 1.5rem; font-weight: 700; margin-bottom: 2px; }
+  .stat-label { font-size: 0.78rem; color: var(--text-dim); }
+  .stat-change { font-size: 0.78rem; margin-top: 4px; }
+  .change-up { color: var(--red); }
+  .change-down { color: var(--green); }
+
+  .btn { padding: 6px 14px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); cursor: pointer; font-size: 0.8rem; transition: all 0.15s; }
+  .btn:hover { background: var(--border); }
+  .btn-accent { background: rgba(129,140,248,0.15); border-color: rgba(129,140,248,0.3); color: var(--accent); }
+  .btn-sm { padding: 3px 10px; font-size: 0.75rem; }
+  .btn-orange { background: rgba(251,146,60,0.15); border-color: rgba(251,146,60,0.3); color: var(--orange); }
+  .btn-orange:hover { background: rgba(251,146,60,0.25); }
+  .btn-green { background: rgba(52,211,153,0.15); border-color: rgba(52,211,153,0.3); color: var(--green); }
+
+  .timeline { position: relative; padding-left: 20px; }
+  .timeline::before { content: ''; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: var(--border); }
+  .tl-item { position: relative; padding: 8px 0 16px 0; }
+  .tl-item::before { content: ''; position: absolute; left: -19px; top: 12px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--border); background: var(--surface); }
+  .tl-item.tl-critical::before { border-color: var(--red); background: var(--red); }
+  .tl-item.tl-warning::before { border-color: var(--amber); background: var(--amber); }
+  .tl-item.tl-info::before { border-color: var(--blue); background: var(--blue); }
+  .tl-date { font-size: 0.75rem; color: var(--text-dim); }
+  .tl-text { font-size: 0.85rem; margin-top: 2px; }
+
+  .feed-loading { text-align: center; padding: 40px; color: var(--text-dim); }
+  .feed-error { text-align: center; padding: 20px; color: var(--amber); font-size: 0.85rem; }
+
+  /* === ALERT CARDS (news → smelter matches) === */
+  .alert-banner { background: rgba(251,146,60,0.08); border: 1px solid rgba(251,146,60,0.25); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+  .alert-banner-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .alert-banner-title { font-size: 0.85rem; font-weight: 600; color: var(--orange); }
+  .alert-card { background: var(--surface2); border-radius: 6px; padding: 10px 12px; margin-bottom: 8px; border-left: 3px solid var(--orange); }
+  .alert-card:last-child { margin-bottom: 0; }
+  .alert-card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .alert-card-title { font-size: 0.82rem; font-weight: 500; flex: 1; }
+  .alert-card-meta { font-size: 0.75rem; color: var(--text-dim); margin-top: 4px; }
+  .alert-card-meta a { color: var(--blue); text-decoration: none; }
+  .alert-card-meta a:hover { text-decoration: underline; }
+  .alert-card-actions { display: flex; gap: 6px; margin-top: 6px; }
+  .alert-card.dismissed { opacity: 0.4; border-left-color: var(--border); }
+
+  .no-alerts { text-align: center; padding: 16px; color: var(--text-dim); font-size: 0.85rem; }
+
+  .modal-overlay { position: fixed; top:0; left:0; right:0; bottom:0; background: rgba(0,0,0,0.6); z-index: 100; display: none; align-items: center; justify-content: center; }
+  .modal-overlay.show { display: flex; }
+  .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 24px; max-width: 500px; width: 90%; }
+  .modal h3 { margin-bottom: 16px; }
+  .modal label { font-size: 0.85rem; color: var(--text-dim); display: block; margin: 8px 0 4px; }
+  .modal input, .modal select { background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: 8px 12px; border-radius: 6px; font-size: 0.85rem; width: 100%; }
+  .modal-actions { display: flex; gap: 8px; margin-top: 16px; justify-content: flex-end; }
+
+  .scroll-area { max-height: 560px; overflow-y: auto; }
+  .scroll-area::-webkit-scrollbar { width: 6px; }
+  .scroll-area::-webkit-scrollbar-track { background: transparent; }
+  .scroll-area::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .tab-bar { display: flex; gap: 4px; }
+  .tab { padding: 6px 12px; border-radius: 6px; font-size: 0.8rem; cursor: pointer; color: var(--text-dim); background: transparent; border: none; }
+  .tab.active { background: var(--surface2); color: var(--text); }
+
+  .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--orange); display: inline-block; animation: pulse 1.5s ease-in-out infinite; margin-right: 4px; }
+  .count-badge { background: var(--orange); color: var(--bg); font-size: 0.7rem; font-weight: 700; padding: 1px 6px; border-radius: 10px; margin-left: 6px; }
+
+  .refresh-spin { animation: spin 1s linear infinite; }
+  @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  @media (max-width: 900px) {
+    .main { grid-template-columns: 1fr; }
+    .smelter-row { grid-template-columns: 1fr 80px 70px 60px; }
+  }
+  /* Settings panel */
+  .settings-overlay { display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.7); z-index:1000; justify-content:center; align-items:center; }
+  .settings-overlay.active { display:flex; }
+  .settings-panel { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:28px; width:500px; max-width:90vw; max-height:85vh; overflow-y:auto; }
+  .settings-panel h2 { margin:0 0 16px; font-size:1.15rem; }
+  .settings-panel label { display:block; margin:12px 0 4px; font-size:0.85rem; color:var(--text-dim); }
+  .settings-panel input[type=text] { width:100%; padding:8px 12px; background:var(--bg); border:1px solid var(--border); border-radius:6px; color:var(--text); font-size:0.9rem; box-sizing:border-box; }
+  .settings-panel .btn-row { display:flex; gap:10px; margin-top:20px; justify-content:flex-end; }
+  .settings-panel .hint { font-size:0.78rem; color:var(--text-dim); margin-top:2px; }
+  .sync-status { font-size:0.78rem; padding:2px 8px; border-radius:4px; }
+  .sync-status.connected { background:#065f46; color:#34d399; }
+  .sync-status.disconnected { background:#451a03; color:#f59e0b; }
+</style>
+<script src="https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js"></script>
+</head>
+<body>
+
+<div class="header">
+  <h1><span>&#9878;</span> Aluminium Smelter Threat Monitor</h1>
+  <div class="header-right">
+    <span id="threatBadge" class="threat-badge threat-amber">ELEVATED</span>
+    <span id="lastUpdate">Loading...</span>
+    <button class="btn" onclick="refreshAll()" id="refreshBtn">&#8635; Refresh</button>
+    <span style="color:var(--border)">|</span>
+    <button class="btn" onclick="exportState()" title="Download current state as JSON for sharing via Teams">&#128190; Export</button>
+    <button class="btn" onclick="document.getElementById('importFile').click()" title="Load a shared state file from a colleague">&#128194; Import</button>
+    <input type="file" id="importFile" accept=".json" style="display:none" onchange="importState(event)">
+    <span style="color:var(--border)">|</span>
+    <span id="syncStatus" class="sync-status disconnected">Local only</span>
+    <button class="btn" onclick="openSettings()" title="Configure Dataverse sync for shared storage">&#9881; Settings</button>
+  </div>
+</div>
+
+<!-- Settings Panel -->
+<div id="settingsOverlay" class="settings-overlay" onclick="if(event.target===this)closeSettings()">
+  <div class="settings-panel">
+    <h2>&#9881; Dataverse Sync Settings</h2>
+    <p style="font-size:0.85rem;color:var(--text-dim);margin:0 0 16px">Connect to Dataverse so all colleagues see the same smelter data. Changes sync automatically.</p>
+
+    <label>Azure AD Application (Client) ID</label>
+    <input type="text" id="cfgClientId" placeholder="e.g. a1b2c3d4-e5f6-7890-abcd-ef1234567890">
+    <div class="hint">From Azure AD > App registrations > your app > Overview</div>
+
+    <label>Directory (Tenant) ID</label>
+    <input type="text" id="cfgTenantId" placeholder="e.g. a1b2c3d4-e5f6-7890-abcd-ef1234567890">
+    <div class="hint">From Azure AD > Overview > Tenant ID</div>
+
+    <label>Dataverse Environment URL</label>
+    <input type="text" id="cfgDataverseUrl" placeholder="e.g. https://org12345.crm4.dynamics.com">
+    <div class="hint">From Power Platform admin center > Environments > your env > Environment URL</div>
+
+    <label>Smelter State Table Name</label>
+    <input type="text" id="cfgTableName" placeholder="cr_smelterstate" value="cr_smelterstate">
+    <div class="hint">The logical name of your Dataverse table (including publisher prefix)</div>
+
+    <hr style="border:none;border-top:1px solid var(--border);margin:20px 0">
+    <h3 style="margin:0 0 8px;font-size:1rem;">LME Price Feed</h3>
+    <p style="font-size:0.85rem;color:var(--text-dim);margin:0 0 12px">Optional: enter a <a href="https://metals.dev" target="_blank" style="color:var(--blue)">metals.dev</a> API key for automatic LME price updates (free tier: 100 req/month). Without a key, you can click the price to enter it manually.</p>
+
+    <label>Metals.dev API Key</label>
+    <input type="text" id="cfgMetalsApiKey" placeholder="e.g. abc123def456...">
+    <div class="hint">Sign up free at metals.dev &mdash; no credit card required</div>
+
+    <div id="dvConnectionStatus" style="margin-top:16px;padding:10px;border-radius:6px;background:var(--bg);font-size:0.85rem;display:none"></div>
+
+    <div class="btn-row">
+      <button class="btn" onclick="closeSettings()">Cancel</button>
+      <button class="btn" style="background:var(--blue);color:white" onclick="testAndSaveConfig()">Connect & Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="main">
+
+  <!-- Key Metrics -->
+  <div class="card full-width">
+    <div class="card-body">
+      <div style="display:flex;justify-content:flex-end;margin-bottom:6px;">
+        <div style="display:flex;gap:2px;background:var(--surface2);border-radius:6px;padding:2px;font-size:0.75rem;">
+          <button class="tab kpi-tab active" onclick="switchKpiScope('smelters')">Smelters</button>
+          <button class="tab kpi-tab" onclick="switchKpiScope('extrusions')">Extruders</button>
+          <button class="tab kpi-tab" onclick="switchKpiScope('both')">Both</button>
+        </div>
+      </div>
+      <div class="stat-grid">
+        <div class="stat-card">
+          <div class="stat-value" id="lmePrice" style="cursor:pointer" onclick="promptManualLmePrice()" title="Click to enter price manually">--</div>
+          <div class="stat-label">LME Aluminium ($/t)</div>
+          <div class="stat-change" id="lmeChange"></div>
+        </div>
+        <div class="stat-card" id="capCard" style="cursor:help;">
+          <div class="stat-value" id="globalCapacity">~72.0</div>
+          <div class="stat-label" id="capLabel">Global Smelter Capacity (Mt/yr)</div>
+          <div class="stat-change" id="capChange"></div>
+        </div>
+        <div class="stat-card" id="curtailedCard" style="cursor:help;">
+          <div class="stat-value" id="curtailedPct">--</div>
+          <div class="stat-label" id="curtailedLabel">Curtailed / At Risk</div>
+          <div class="stat-change" id="curtailedSub">of tracked capacity</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="activeAlerts">--</div>
+          <div class="stat-label">Active Alerts</div>
+          <div class="stat-change" id="alertTrend"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Smelter Alerts (news-matched) -->
+  <div class="card full-width" id="alertsCard" style="display:none;">
+    <div class="card-header">
+      <h2><span class="pulse-dot"></span> Auto-Applied Capacity Changes <span class="count-badge" id="alertCount">0</span></h2>
+      <div>
+        <button class="btn btn-sm" onclick="dismissAllAlerts()">Dismiss All</button>
+      </div>
+    </div>
+    <div class="card-body" id="alertsBody"></div>
+  </div>
+
+  <!-- News Feed -->
+  <div class="card">
+    <div class="card-header">
+      <h2>&#128225; Live Intelligence Feed</h2>
+      <div class="tab-bar">
+        <button class="tab active" onclick="filterNews('all', this)">All</button>
+        <button class="tab" onclick="filterNews('geopolitical', this)">Geopolitical</button>
+        <button class="tab" onclick="filterNews('smelter', this)">Smelters</button>
+        <button class="tab" onclick="filterNews('sanctions', this)">Sanctions</button>
+      </div>
+    </div>
+    <div class="card-body scroll-area" id="newsFeed">
+      <div class="feed-loading">Fetching latest intelligence...</div>
+    </div>
+  </div>
+
+  <!-- Smelter / Extrusion Tracker -->
+  <div class="card">
+    <div class="card-header">
+      <h2 id="trackerTitle">&#127981; Global Smelter Tracker</h2>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <div style="display:flex;gap:2px;background:var(--surface2);border-radius:6px;padding:2px;">
+          <button class="tab tracker-tab active" onclick="switchTrackerTab('smelter')">Smelters</button>
+          <button class="tab tracker-tab" onclick="switchTrackerTab('extrusion')">Extruders</button>
+        </div>
+        <button class="btn" onclick="toggleEditMode()">&#9998; Edit Status</button>
+      </div>
+    </div>
+    <div class="card-body scroll-area" id="smelterTracker"></div>
+    <div class="card-body scroll-area" id="extrusionTracker" style="display:none;"></div>
+  </div>
+
+  <!-- Threat Timeline -->
+  <div class="card full-width">
+    <div class="card-header">
+      <h2>&#128197; Threat Timeline</h2>
+      <button class="btn" onclick="showAddEvent()">+ Add Event</button>
+    </div>
+    <div class="card-body">
+      <div class="timeline" id="timeline"></div>
+    </div>
+  </div>
+
+  <!-- Quick Links -->
+  <div class="card full-width">
+    <div class="card-header">
+      <h2>&#128279; Quick Reference Sources</h2>
+    </div>
+    <div class="card-body">
+      <div class="stat-grid">
+        <a href="https://www.lme.com/en/metals/non-ferrous/lme-aluminium" target="_blank" class="stat-card" style="text-decoration:none; cursor:pointer;">
+          <div style="font-size:1.2rem; margin-bottom:4px;">&#128200;</div>
+          <div class="stat-label">LME Official</div>
+        </a>
+        <a href="https://news.google.com/search?q=aluminium%20smelter%20capacity" target="_blank" class="stat-card" style="text-decoration:none; cursor:pointer;">
+          <div style="font-size:1.2rem; margin-bottom:4px;">&#128240;</div>
+          <div class="stat-label">Google News: Smelters</div>
+        </a>
+        <a href="https://news.google.com/search?q=aluminium%20sanctions%20trade" target="_blank" class="stat-card" style="text-decoration:none; cursor:pointer;">
+          <div style="font-size:1.2rem; margin-bottom:4px;">&#127758;</div>
+          <div class="stat-label">Google News: Sanctions</div>
+        </a>
+        <a href="https://www.world-aluminium.org/statistics/primary-aluminium-smelting-power-consumption/" target="_blank" class="stat-card" style="text-decoration:none; cursor:pointer;">
+          <div style="font-size:1.2rem; margin-bottom:4px;">&#127968;</div>
+          <div class="stat-label">IAI Statistics</div>
+        </a>
+        <a href="https://www.fastmarkets.com/metals-and-mining/base-metals/aluminium/" target="_blank" class="stat-card" style="text-decoration:none; cursor:pointer;">
+          <div style="font-size:1.2rem; margin-bottom:4px;">&#128202;</div>
+          <div class="stat-label">Fastmarkets</div>
+        </a>
+        <a href="https://www.reuters.com/markets/commodities/" target="_blank" class="stat-card" style="text-decoration:none; cursor:pointer;">
+          <div style="font-size:1.2rem; margin-bottom:4px;">&#128203;</div>
+          <div class="stat-label">Reuters Commodities</div>
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Smelter Modal -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal">
+    <h3 id="editModalTitle">Edit Smelter</h3>
+    <label>Status</label>
+    <select id="editStatus">
+      <option value="running">Running</option>
+      <option value="curtailed">Curtailed</option>
+      <option value="offline">Offline</option>
+    </select>
+    <label>Operating Rate (%)</label>
+    <input type="number" id="editRate" min="0" max="100" />
+    <label>Notes</label>
+    <input type="text" id="editNotes" placeholder="e.g. power supply issue since Feb" />
+    <div class="modal-actions">
+      <button class="btn" onclick="closeEditModal()">Cancel</button>
+      <button class="btn btn-accent" onclick="saveEdit()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Event Modal -->
+<div class="modal-overlay" id="eventModal">
+  <div class="modal">
+    <h3>Add Threat Event</h3>
+    <label>Date</label>
+    <input type="date" id="eventDate" />
+    <label>Severity</label>
+    <select id="eventSeverity">
+      <option value="info">Info</option>
+      <option value="warning">Warning</option>
+      <option value="critical">Critical</option>
+    </select>
+    <label>Description</label>
+    <input type="text" id="eventText" placeholder="Describe the event..." />
+    <label>Source URL <span style="color:var(--text-dim);font-weight:normal;">(optional)</span></label>
+    <input type="url" id="eventLink" placeholder="https://..." />
+    <div class="modal-actions">
+      <button class="btn" onclick="closeEventModal()">Cancel</button>
+      <button class="btn btn-accent" onclick="saveEvent()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== SMELTER DATABASE =====
+const SMELTER_DB = {
+  "Middle East": {
+    smelters: [
+      { id: "alba", name: "Alba", location: "Bahrain", owner: "Aluminium Bahrain", capacity: 1560, potlines: 6,
+        // Per-line capacity as % of total — Lines 1-3 are old/small, Lines 4-6 are new/large
+        // Lines 1,2,3 shut down = 19% of capacity (308 kt of 1620 kt)
+        linePct: [6, 6, 7, 20, 28, 33],
+        status: "running", rate: 100, notes: "" },
+      { id: "ega-ja", name: "EGA Jebel Ali", location: "UAE", owner: "Emirates Global Aluminium", capacity: 1000, potlines: 7, status: "running", rate: 100, notes: "" },
+      { id: "ega-at", name: "EGA Al Taweelah", location: "UAE", owner: "Emirates Global Aluminium", capacity: 640, potlines: 3, status: "running", rate: 100, notes: "" },
+      { id: "maaden", name: "Ma'aden", location: "Saudi Arabia", owner: "Ma'aden / Alcoa JV", capacity: 740, status: "running", rate: 100, notes: "" },
+      { id: "sohar", name: "Sohar", location: "Oman", owner: "OQ / Rio Tinto JV", capacity: 390, status: "running", rate: 100, notes: "" },
+      { id: "qatalum", name: "Qatalum", location: "Qatar", owner: "Qatar Energy / Hydro", capacity: 650, status: "running", rate: 100, notes: "" },
+      { id: "me-other", name: "Other GCC (RAK, Dubal remnant)", location: "UAE / Various", owner: "Various", capacity: 350, status: "running", rate: 100, notes: "" },
+    ]
+  },
+  "Russia": {
+    smelters: [
+      { id: "bratsk", name: "Bratsk", location: "Siberia", owner: "Rusal", capacity: 1006, status: "running", rate: 100, notes: "" },
+      { id: "kraz", name: "Krasnoyarsk", location: "Siberia", owner: "Rusal", capacity: 1004, status: "running", rate: 100, notes: "" },
+      { id: "sayanog", name: "Sayanogorsk", location: "Siberia", owner: "Rusal", capacity: 542, status: "running", rate: 100, notes: "" },
+      { id: "novokuz", name: "Novokuznetsk", location: "Siberia", owner: "Rusal", capacity: 305, status: "running", rate: 95, notes: "" },
+      { id: "taishet", name: "Taishet", location: "Siberia", owner: "Rusal", capacity: 429, status: "running", rate: 80, notes: "Phase 2 ramp-up" },
+      { id: "bemo", name: "Boguchany (BEMO)", location: "Siberia", owner: "Rusal", capacity: 298, status: "running", rate: 100, notes: "" },
+    ]
+  },
+  "China": {
+    smelters: [
+      { id: "hongqiao", name: "Hongqiao Group", location: "Shandong / Yunnan", owner: "China Hongqiao", capacity: 7500, status: "running", rate: 95, notes: "Capacity cap policy active" },
+      { id: "chalco", name: "Chalco / Chinalco", location: "Various", owner: "Chinalco", capacity: 5800, status: "running", rate: 93, notes: "" },
+      { id: "xinfa", name: "Xinfa Group", location: "Shandong / Xinjiang", owner: "Xinfa Group", capacity: 3500, status: "running", rate: 90, notes: "" },
+      { id: "easthope", name: "East Hope Group", location: "Xinjiang", owner: "East Hope", capacity: 3200, status: "running", rate: 95, notes: "" },
+      { id: "yunnan", name: "Yunnan cluster", location: "Yunnan", owner: "Various", capacity: 5500, status: "curtailed", rate: 75, notes: "Seasonal hydro constraints" },
+      { id: "china-other", name: "Other China", location: "Various", owner: "Various", capacity: 16500, status: "running", rate: 92, notes: "45Mt cap approaching" },
+    ]
+  },
+  "India": {
+    smelters: [
+      { id: "jharsuguda", name: "Jharsuguda", location: "Odisha", owner: "Vedanta", capacity: 1750, potlines: 5, status: "running", rate: 95, notes: "" },
+      { id: "balco", name: "BALCO Korba", location: "Chhattisgarh", owner: "Vedanta", capacity: 570, status: "running", rate: 100, notes: "" },
+      { id: "hindalco-a", name: "Hindalco Aditya", location: "Odisha", owner: "Hindalco", capacity: 460, status: "running", rate: 100, notes: "" },
+      { id: "hindalco-m", name: "Hindalco Mahan", location: "M.P.", owner: "Hindalco", capacity: 359, status: "running", rate: 100, notes: "" },
+      { id: "nalco", name: "NALCO", location: "Odisha", owner: "NALCO (Govt)", capacity: 460, status: "running", rate: 90, notes: "" },
+    ]
+  },
+  "Europe": {
+    smelters: [
+      { id: "dunkerque", name: "Dunkerque", location: "France", owner: "Aluminium Dunkerque (Liberty)", capacity: 280, status: "running", rate: 85, notes: "Energy cost pressure" },
+      { id: "hydro-no", name: "Hydro Sunndal + Karmoy + Husnes + Hoyanger", location: "Norway", owner: "Hydro", capacity: 1070, status: "running", rate: 100, notes: "Sunndal 450kt, Karmøy 185kt, Husnes 195kt, Høyanger 60kt + remelt" },
+      { id: "trimet", name: "Hamburg + Essen + Voerde", location: "Germany", owner: "Trimet", capacity: 390, status: "running", rate: 80, notes: "Energy cost curtailments" },
+      { id: "isal", name: "ISAL", location: "Iceland", owner: "Rio Tinto", capacity: 210, status: "running", rate: 100, notes: "Geothermal/hydro powered" },
+      { id: "fjardaal", name: "Fjardaál", location: "Iceland", owner: "Alcoa", capacity: 346, status: "running", rate: 100, notes: "Hydro powered" },
+      { id: "alcoa-no", name: "Alcoa Lista + Mosjøen", location: "Norway", owner: "Alcoa", capacity: 280, status: "running", rate: 100, notes: "" },
+      { id: "saint-jean", name: "Saint-Jean-de-Maurienne + Lannemezan", location: "France", owner: "Trimet / Rio Tinto", capacity: 140, status: "running", rate: 100, notes: "" },
+      { id: "slovalco", name: "Slovalco", location: "Slovakia", owner: "Hydro (closed)", capacity: 0, status: "offline", rate: 0, notes: "Closed 2022 — energy costs" },
+      { id: "san-ciprian", name: "San Ciprian", location: "Spain", owner: "Alcoa", capacity: 228, status: "curtailed", rate: 30, notes: "Partial restart ongoing" },
+    ]
+  },
+  "Americas": {
+    smelters: [
+      { id: "alcoa-ca", name: "Alcoa Deschambault + Baie-Comeau + Becancour", location: "Canada", owner: "Alcoa / ABI", capacity: 1100, status: "running", rate: 95, notes: "" },
+      { id: "alouette", name: "Alouette", location: "Canada", owner: "Rio Tinto consortium", capacity: 620, status: "running", rate: 100, notes: "" },
+      { id: "kitimat", name: "Kitimat", location: "Canada", owner: "Rio Tinto", capacity: 432, status: "running", rate: 100, notes: "" },
+      { id: "century", name: "Century Hawesville + Sebree", location: "USA", owner: "Century Aluminum", capacity: 500, status: "running", rate: 85, notes: "" },
+      { id: "warrick", name: "Alcoa Warrick", location: "USA", owner: "Alcoa", capacity: 269, status: "running", rate: 75, notes: "" },
+      { id: "albras", name: "Albras", location: "Brazil", owner: "Hydro / NAAC", capacity: 460, status: "running", rate: 100, notes: "" },
+      { id: "alumar", name: "Alumar (São Luís)", location: "Brazil", owner: "Alcoa / South32", capacity: 447, status: "running", rate: 100, notes: "" },
+      { id: "votorantim", name: "CBA Alumínio", location: "Brazil", owner: "Votorantim / CBA", capacity: 475, status: "running", rate: 100, notes: "" },
+    ]
+  },
+  "Oceania & Africa": {
+    smelters: [
+      { id: "tomago", name: "Tomago", location: "Australia", owner: "Rio Tinto / Hydro / CGPC", capacity: 590, status: "running", rate: 95, notes: "" },
+      { id: "portland", name: "Portland", location: "Australia", owner: "Alcoa", capacity: 358, status: "running", rate: 90, notes: "" },
+      { id: "boyne", name: "Boyne Island", location: "Australia", owner: "Rio Tinto", capacity: 560, status: "running", rate: 95, notes: "" },
+      { id: "tiwai", name: "NZAS Tiwai Point", location: "New Zealand", owner: "Rio Tinto", capacity: 365, status: "running", rate: 95, notes: "Closure deferred to 2028" },
+      { id: "hillside", name: "Hillside", location: "South Africa", owner: "South32", capacity: 720, potlines: 4, status: "running", rate: 95, notes: "Eskom power risk" },
+      { id: "mozal", name: "Mozal", location: "Mozambique", owner: "South32", capacity: 570, status: "running", rate: 85, notes: "" },
+      { id: "egyptalum", name: "Egyptalum", location: "Egypt", owner: "Egyptalum (state)", capacity: 320, status: "running", rate: 95, notes: "" },
+      { id: "alucam", name: "Alucam", location: "Cameroon", owner: "Rio Tinto / Govt", capacity: 100, status: "running", rate: 100, notes: "" },
+    ]
+  }
+};
+
+// ===== IAI REFERENCE BENCHMARKS (2024 full-year production, kt) =====
+// Source: International Aluminium Institute — primary-aluminium-production
+// https://international-aluminium.org/statistics/primary-aluminium-production/
+// These are ACTUAL PRODUCTION figures, not nameplate capacity.
+const IAI_REFERENCE = {
+  source: 'https://international-aluminium.org/statistics/primary-aluminium-production/',
+  year: 2024,
+  regions: {
+    'Middle East':       { production: 6340, label: 'GCC' },
+    'Russia':            { production: 3800, label: 'East & Central Europe' },
+    'China':             { production: 44010, label: 'China' },
+    'India':             { production: 4200, label: 'Asia (ex-China)' },
+    'Europe':            { production: 3300, label: 'Western Europe' },
+    'Americas':          { production: 4800, label: 'N. America + S. America' },
+    'Oceania & Africa':  { production: 3600, label: 'Oceania + Africa' },
+  },
+  globalTotal: 72760, // kt, global primary production 2024
+};
+
+// ===== SECONDARY / RECYCLED ALUMINIUM =====
+// Recycled aluminium makes up ~35% of global supply but is NOT tracked by smelter.
+// Source: AlCircle Global Scrap Tracker 2025 + IAI
+const SECONDARY_ALUMINIUM = {
+  source: 'https://www.alcircle.com/news/global-aluminium-scrap-tracker-2025-a-41-7mt-backbone-under-pressure-as-demand-rises-3-87-117391',
+  year: 2024,
+  globalRecycled: 34000, // kt — conservative estimate (range 33-42 Mt depending on methodology)
+  globalTotalSupply: 107000, // kt — primary (~73 Mt) + secondary (~34 Mt)
+  recycledPct: 32, // % of total supply
+  note: 'Secondary aluminium requires only ~5% of the energy of primary production.',
+};
+
+// ===== EXTRUSION PLANT DATABASE =====
+// Tracks major aluminium extrusion & downstream plants globally.
+// Same structure as SMELTER_DB for consistency.
+const EXTRUSION_DB = {
+  "Europe": {
+    plants: [
+      { id: "ext-sapa-no", name: "Hydro Extrusions Nordic", location: "Norway / Sweden", owner: "Hydro", capacity: 350, status: "running", rate: 100, notes: "" },
+      { id: "ext-hydro-de", name: "Hydro Extrusions Germany", location: "Germany", owner: "Hydro", capacity: 200, status: "running", rate: 95, notes: "" },
+      { id: "ext-sapa-uk", name: "Hydro Extrusions UK", location: "UK", owner: "Hydro", capacity: 80, status: "running", rate: 90, notes: "" },
+      { id: "ext-hydro-ib", name: "Hydro Extrusions Iberia", location: "Spain / Portugal", owner: "Hydro", capacity: 100, status: "running", rate: 100, notes: "" },
+      { id: "ext-constellium", name: "Constellium Extrusions", location: "France / Germany", owner: "Constellium", capacity: 280, status: "running", rate: 100, notes: "" },
+      { id: "ext-nedal", name: "Nedal Aluminium", location: "Netherlands", owner: "Nedal", capacity: 50, status: "running", rate: 100, notes: "" },
+      { id: "ext-boal", name: "Boal Group", location: "Netherlands", owner: "Boal Group", capacity: 45, status: "running", rate: 100, notes: "" },
+      { id: "ext-purso", name: "Purso Oy", location: "Finland", owner: "Purso", capacity: 30, status: "running", rate: 100, notes: "" },
+      { id: "ext-metra", name: "Metra Aluminium", location: "Italy", owner: "Metra Group", capacity: 80, status: "running", rate: 100, notes: "" },
+      { id: "ext-alexdrink", name: "HAI (Hammerer)", location: "Austria", owner: "Hammerer Aluminium Industries", capacity: 120, status: "running", rate: 100, notes: "" },
+      { id: "ext-schuco", name: "Schüco International", location: "Germany", owner: "Schüco", capacity: 100, status: "running", rate: 100, notes: "Building systems" },
+      { id: "ext-reynaers", name: "Reynaers Aluminium", location: "Belgium", owner: "Reynaers", capacity: 60, status: "running", rate: 100, notes: "Building systems" },
+      { id: "ext-aluprof", name: "Aluprof / Grupa Kety", location: "Poland", owner: "Grupa Kety", capacity: 90, status: "running", rate: 100, notes: "" },
+      { id: "ext-real", name: "Real Alloy / Alunorf", location: "Germany", owner: "Real Alloy", capacity: 70, status: "running", rate: 100, notes: "" },
+      { id: "ext-sapa-fr", name: "Hydro Extrusions France (Technal)", location: "France", owner: "Hydro / Technal", capacity: 120, status: "running", rate: 100, notes: "" },
+      { id: "ext-italy-other", name: "Other Italy Extruders", location: "Italy (Veneto cluster)", owner: "Various", capacity: 500, status: "running", rate: 95, notes: "Largest extrusion cluster in EU" },
+    ]
+  },
+  "Asia & Middle East": {
+    plants: [
+      { id: "ext-hindalco", name: "Hindalco Extrusions", location: "India (multiple)", owner: "Hindalco / Aditya Birla", capacity: 250, status: "running", rate: 100, notes: "" },
+      { id: "ext-press-metal", name: "Press Metal Extrusions", location: "Malaysia", owner: "Press Metal", capacity: 180, status: "running", rate: 100, notes: "" },
+      { id: "ext-gulf-ext", name: "Gulf Extrusions / Balexco", location: "UAE / Bahrain", owner: "Various", capacity: 200, status: "running", rate: 100, notes: "" },
+      { id: "ext-china-zhongwang", name: "China Zhongwang", location: "Liaoning, China", owner: "Zhongwang Holdings", capacity: 800, status: "running", rate: 90, notes: "" },
+      { id: "ext-china-other", name: "Other China Extrusions", location: "Various, China", owner: "Various", capacity: 5000, status: "running", rate: 85, notes: "Fragmented market, overcapacity" },
+      { id: "ext-ykk", name: "YKK AP Extrusions", location: "Japan / SE Asia", owner: "YKK", capacity: 150, status: "running", rate: 95, notes: "" },
+      { id: "ext-jindal", name: "Jindal Aluminium", location: "India", owner: "Jindal Group", capacity: 100, status: "running", rate: 100, notes: "" },
+      { id: "ext-maan", name: "Maan Aluminium", location: "Saudi Arabia", owner: "Maan Group", capacity: 60, status: "running", rate: 100, notes: "" },
+    ]
+  },
+  "Americas": {
+    plants: [
+      { id: "ext-hydro-us", name: "Hydro Extrusions North America", location: "USA / Canada", owner: "Hydro", capacity: 300, status: "running", rate: 95, notes: "" },
+      { id: "ext-constellium-us", name: "Constellium Muscle Shoals", location: "Alabama, USA", owner: "Constellium", capacity: 200, status: "running", rate: 100, notes: "Automotive focus" },
+      { id: "ext-alcoa-ext", name: "Arconic / Howmet Extrusions", location: "USA (multiple)", owner: "Howmet Aerospace", capacity: 250, status: "running", rate: 95, notes: "" },
+      { id: "ext-novelis", name: "Novelis Rolling & Extrusions", location: "USA / Brazil", owner: "Hindalco / Novelis", capacity: 400, status: "running", rate: 100, notes: "" },
+      { id: "ext-bonnell", name: "Bonnell Aluminum", location: "USA", owner: "Tredegar", capacity: 80, status: "running", rate: 100, notes: "" },
+    ]
+  },
+  "Oceania & Africa": {
+    plants: [
+      { id: "ext-capral", name: "Capral Aluminium", location: "Australia", owner: "Capral", capacity: 60, status: "running", rate: 100, notes: "" },
+      { id: "ext-hulamin", name: "Hulamin", location: "South Africa", owner: "Hulamin", capacity: 80, status: "running", rate: 90, notes: "" },
+    ]
+  }
+};
+
+// ===== KEYWORD → SMELTER MATCHING ENGINE =====
+// Maps keywords found in headlines to smelter IDs
+// Stoplist: generic industry words that appear in many smelter names/owners but
+// are useless for identifying a SPECIFIC smelter in a news headline.
+const KEYWORD_STOPLIST = new Set([
+  'aluminium', 'aluminum', 'smelter', 'smelting', 'global', 'group', 'energy',
+  'metal', 'metals', 'mining', 'industries', 'international', 'company', 'corp',
+  'corporation', 'limited', 'holdings', 'enterprises', 'production', 'resources',
+  'various', 'consortium', 'govt', 'other', 'china', 'india', 'cluster',
+  // Location words too generic to be useful
+  'siberia', 'various', 'australia',
+  // Downstream-specific stoplist additions
+  'extrusions', 'extrusion', 'rolling', 'plant', 'plants',
+]);
+
+const SMELTER_KEYWORDS = [];
+// Auto-generate from database
+for (const [region, data] of Object.entries(SMELTER_DB)) {
+  for (const s of data.smelters) {
+    // Match by smelter name — these are primary identifiers, high weight
+    // Any word that survived the stoplist IS distinctive (Alba, Kitimat, Dunkerque, etc.)
+    const nameWords = s.name.replace(/[+()]/g, '').split(/\s+/).filter(w =>
+      w.length > 2 && !KEYWORD_STOPLIST.has(w.toLowerCase())
+    );
+    for (const w of nameWords) {
+      SMELTER_KEYWORDS.push({
+        pattern: new RegExp('\\b' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i'),
+        id: s.id, region, smelter: s,
+        weight: 3, // Smelter name words are strong identifiers — always high weight
+        word: w,
+      });
+    }
+    // Match by owner keywords — secondary identifiers, lower weight
+    const ownerWords = s.owner.split(/[\s\/,]+/).filter(w =>
+      w.length > 3 && !KEYWORD_STOPLIST.has(w.toLowerCase())
+    );
+    for (const w of ownerWords) {
+      SMELTER_KEYWORDS.push({
+        pattern: new RegExp('\\b' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i'),
+        id: s.id, region, smelter: s,
+        weight: 1,
+        word: w,
+      });
+    }
+  }
+}
+
+// ===== KEYWORD → EXTRUSION MATCHING ENGINE =====
+const EXTRUSION_KEYWORDS = [];
+for (const [region, data] of Object.entries(EXTRUSION_DB)) {
+  for (const p of data.plants) {
+    const nameWords = p.name.replace(/[+()]/g, '').split(/\s+/).filter(w =>
+      w.length > 2 && !KEYWORD_STOPLIST.has(w.toLowerCase())
+    );
+    for (const w of nameWords) {
+      EXTRUSION_KEYWORDS.push({
+        pattern: new RegExp('\\b' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i'),
+        id: p.id, region, plant: p,
+        weight: 3, word: w,
+      });
+    }
+    const ownerWords = p.owner.split(/[\s\/,]+/).filter(w =>
+      w.length > 3 && !KEYWORD_STOPLIST.has(w.toLowerCase())
+    );
+    for (const w of ownerWords) {
+      EXTRUSION_KEYWORDS.push({
+        pattern: new RegExp('\\b' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i'),
+        id: p.id, region, plant: p,
+        weight: 1, word: w,
+      });
+    }
+  }
+}
+
+// Extrusion alerts (parallel to smelterAlerts)
+let extrusionAlerts = [];
+
+// Extrusion overrides persistence
+let extrusionOverrides = JSON.parse(localStorage.getItem('al_extrusion_overrides') || '{}');
+// Apply persisted overrides on load
+for (const [id, ov] of Object.entries(extrusionOverrides)) {
+  for (const [region, data] of Object.entries(EXTRUSION_DB)) {
+    const p = data.plants.find(x => x.id === id);
+    if (p) { p.status = ov.status; p.rate = ov.rate; if (ov.notes !== undefined) p.notes = ov.notes; }
+  }
+}
+
+function saveExtrusionOverrides() {
+  const overrides = {};
+  for (const [region, data] of Object.entries(EXTRUSION_DB)) {
+    for (const p of data.plants) {
+      // Save any that differ from 100% running
+      if (p.status !== 'running' || p.rate !== 100 || p.notes) {
+        overrides[p.id] = { status: p.status, rate: p.rate, notes: p.notes };
+      }
+    }
+  }
+  localStorage.setItem('al_extrusion_overrides', JSON.stringify(overrides));
+}
+
+function matchNewsToExtrusions(newsItems) {
+  const alerts = [];
+  const seenKeys = new Set();
+
+  for (const item of newsItems) {
+    const fullText = (item.title + ' ' + (item.description || '')).toLowerCase();
+
+    // Only match if article is about downstream/extrusion
+    const DOWNSTREAM_TERMS_MATCH = /\b(extru\w+|rolled\s+product|rolling\s+mill|fabricat\w+|downstream|flat[\s-]?rolled|foil|wire\s+rod|semi[\s-]?finished)/i;
+    if (!DOWNSTREAM_TERMS_MATCH.test(fullText)) continue;
+
+    const plantScores = new Map();
+    for (const kw of EXTRUSION_KEYWORDS) {
+      const inTitle = kw.pattern.test(item.title);
+      const inDesc = kw.pattern.test(item.description || '');
+      if (inTitle || inDesc) {
+        const existing = plantScores.get(kw.id) || { score: 0, plant: kw.plant, region: kw.region, matchedWords: [] };
+        existing.score += kw.weight * (inTitle ? 2 : 1);
+        existing.matchedWords.push(kw.word);
+        plantScores.set(kw.id, existing);
+      }
+    }
+
+    const matchedPlants = new Map();
+    for (const [id, data] of plantScores) {
+      if (data.score >= 3) matchedPlants.set(id, data);
+    }
+    if (matchedPlants.size === 0) continue;
+
+    // Classify — smarter than smelter logic because extrusion articles are more ambiguous.
+    // Force majeure is a HARD signal: company has formally declared supply disruption.
+    // Denial/denial-framed headlines should NOT override force majeure evidence.
+    let actionType = 'mention';
+    let suggestedStatus = null;
+
+    const hasForceMajeure = /force\s+majeure/i.test(fullText);
+    const hasActualHalt = /\b(halt|stop|suspend|shut)\w*\s+(?:\w+\s+){0,4}(?:production|output|operations?|sales)/i.test(fullText) && !(/deni\w+|refut\w+|no\s+halt|not\s+halt|clarif\w+.*no/i.test(fullText));
+    const isDenialArticle = /\b(deni\w+|refut\w+|clarif\w+|reaffirm\w+|dismiss\w+)\b.*\b(halt|shut|disrupt|suspend|rumou?r)/i.test(fullText) ||
+                            /\b(halt|shut|disrupt|suspend)\b.*\b(deni\w+|refut\w+|untrue|false|baseless|rumou?r|misleading)/i.test(fullText);
+
+    if (hasForceMajeure) {
+      // Force majeure is the strongest signal — always treat as negative regardless of denial language
+      actionType = 'negative';
+      suggestedStatus = 'curtailed';
+    } else if (isDenialArticle && !hasActualHalt) {
+      // Pure denial article with no force majeure — treat as risk/watch, not a capacity change
+      actionType = 'risk';
+    } else if (STATUS_NEGATIVE.test(fullText)) {
+      actionType = 'negative';
+      suggestedStatus = 'curtailed';
+    } else if (STATUS_POSITIVE.test(fullText)) {
+      actionType = 'positive';
+      suggestedStatus = 'running';
+    } else if (STATUS_RISK.test(fullText)) {
+      actionType = 'risk';
+    }
+
+    for (const [id, { plant, region, matchedWords }] of matchedPlants) {
+      const key = `ext-${id}-${item.title.substring(0, 40)}`;
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+
+      let suggestedRate = null;
+      if (actionType === 'negative') suggestedRate = 50; // Default estimate for extrusion curtailment
+      if (actionType === 'positive') suggestedRate = 90;
+
+      alerts.push({
+        key, plantId: id, plantName: plant.name, plantRegion: region,
+        currentStatus: plant.status, currentRate: plant.rate,
+        plantCapacity: plant.capacity,
+        actionType, suggestedStatus, suggestedRate,
+        matchedWords,
+        headline: item.title.replace(/ - [^-]+$/, ''),
+        description: item.description || '',
+        link: item.link, pubDate: item.pubDate,
+      });
+    }
+  }
+  return alerts;
+}
+
+function autoApplyExtrusionAlerts(alerts) {
+  const bestPerPlant = new Map();
+  for (const a of alerts) {
+    if (a.actionType !== 'negative' && a.actionType !== 'positive') continue;
+    if (a.suggestedRate === null) continue;
+    const existing = bestPerPlant.get(a.plantId);
+    if (!existing) { bestPerPlant.set(a.plantId, a); continue; }
+    // Prefer negative over positive (more cautious)
+    if (a.actionType === 'negative' && existing.actionType !== 'negative') bestPerPlant.set(a.plantId, a);
+  }
+
+  for (const [id, alert] of bestPerPlant) {
+    for (const [region, data] of Object.entries(EXTRUSION_DB)) {
+      const plant = data.plants.find(p => p.id === id);
+      if (!plant) continue;
+      if (plant.rate === alert.suggestedRate && plant.status === alert.suggestedStatus) continue;
+
+      addAuditEntry(id, alert.plantName, region,
+        plant.status, plant.rate,
+        alert.suggestedStatus, alert.suggestedRate,
+        `${alert.actionType === 'negative' ? 'Shutdown/curtailment' : 'Recovery'} reported — ${alert.headline}`,
+        'auto-news', alert.link
+      );
+
+      plant.status = alert.suggestedStatus;
+      plant.rate = alert.suggestedRate;
+      plant.notes = alert.headline.substring(0, 80);
+    }
+  }
+  saveExtrusionOverrides();
+}
+
+// Status change keywords
+const STATUS_NEGATIVE = /(curtail|shut\s*down|shutdown|halt|stop|offline|clos|suspend|cut\s+product|reduc.*capacity|power\s+outage|force\s+majeure|potline|idle|mothball)/i;
+const STATUS_POSITIVE = /(restart|ramp|resum|re-?start|bring.*back|re-?open|expand|increase.*capacity|new\s+potline|commission)/i;
+const STATUS_RISK = /(sanction|ban|tariff|restrict|embargo|block|threat|war|attack|strike|conflict|tension|disrupt|crisis)/i;
+
+// ===== CAPACITY DATA EXTRACTION ENGINE =====
+// Scans headline + description for quantitative capacity data
+function extractCapacityData(text) {
+  const result = { cutPct: null, cutKt: null, linesDown: null, totalLines: null, priceMention: null, snippet: null };
+  if (!text) return result;
+
+  const t = text.toLowerCase();
+
+  // Look for percentage cuts — broad set of patterns:
+  //  "cut 25%", "reduced by 30%", "shutting down 19%", "19% of capacity", "19% curtailment"
+  const pctPatterns = [
+    /(?:cut(?:ting)?|reduc(?:ed|ing|tion)?|slash(?:ed|ing)?|down|lost?|curtail(?:ed|ing)?|shut(?:ting)?\s*(?:down)?|clos(?:ed?|ing)|idl(?:ed?|ing)|suspend(?:ed|ing)?)\s+(?:by\s+)?(?:about\s+|approximately\s+|around\s+|roughly\s+|nearly\s+|some\s+)?(\d{1,3})[\s]*%/,
+    /(\d{1,3})[\s]*%\s+(?:of\s+)?(?:total\s+|annual\s+|its\s+)?(?:capacity|production|output|smelting)/,
+    /(\d{1,3})[\s]*%\s+(?:cut|reduction|curtailment|shutdown|closure|capacity\s+(?:cut|reduction|loss))/,
+    /(?:affect(?:ed|ing)?|impact(?:ed|ing)?|hit(?:ting)?|losing|lose)\s+(?:about\s+|approximately\s+|around\s+|roughly\s+|some\s+)?(\d{1,3})[\s]*%/,
+    /(?:capacity|production|output)\s+(?:by|of|to|at)\s+(?:about\s+|approximately\s+)?(\d{1,3})[\s]*%/,
+    // "19 percent" (spelled out)
+    /(?:cut(?:ting)?|reduc(?:ed|ing|tion)?|shut(?:ting)?\s*(?:down)?)\s+(?:by\s+)?(?:about\s+)?(\d{1,3})\s+percent/,
+    /(\d{1,3})\s+percent\s+(?:of\s+)?(?:capacity|production|output)/,
+  ];
+  for (const pat of pctPatterns) {
+    const m = t.match(pat);
+    if (m) { result.cutPct = parseInt(m[1]); break; }
+  }
+
+  // Also check "operating at X%" or "X% operational" → invert to get cut percentage
+  if (!result.cutPct) {
+    const operatingPatterns = [
+      // "operating at 81%", "running at approximately 81%"
+      /(?:operat(?:e|es|ed|ing)|runn(?:ing)?|produc(?:e|es|ed|ing))\s+(?:at\s+)?(?:about\s+|approximately\s+|around\s+)?(\d{1,3})[\s]*(?:%|percent)/,
+      // "81% operational capacity", "81 percent operational"
+      /(\d{1,3})[\s]*(?:%|percent)\s+(?:of\s+)?(?:operational|operating)\s*(?:capacity|rate)?/,
+      // "reduction to approximately 81%", "reducing capacity to approximately 81 percent"
+      /(?:reduc\w*|cut\w*|lower\w*|decreas\w*|down)\s+(?:\w+\s+){0,3}to\s+(?:about\s+|approximately\s+|around\s+|roughly\s+)?(\d{1,3})[\s]*(?:%|percent)/,
+      // "approximately 81% of ..." after reduction context
+      /(?:to|at)\s+(?:about\s+|approximately\s+|around\s+)?(\d{1,3})[\s]*(?:%|percent)\s+(?:of\s+)?(?:full\s+|total\s+|rated\s+|annual\s+|nameplate\s+)?(?:capacity|production|output|operation)/,
+    ];
+    for (const pat of operatingPatterns) {
+      const m = t.match(pat);
+      if (m) {
+        const rate = parseInt(m[1]);
+        if (rate > 0 && rate < 100) { result.cutPct = 100 - rate; break; }
+      }
+    }
+  }
+
+  // Look for absolute capacity — distinguish between CUT amount and TOTAL plant capacity
+  // "reduces by 308,000 tonnes" = cut amount; "total 1.62 million tonnes" = plant total
+  let totalPlantKt = null;
+
+  // First: look for total/full plant capacity (to NOT use as cutKt)
+  const totalPatterns = [
+    // "total capacity of 1.62 million tonnes", "total annual production of 1.5 million tonnes"
+    /(?:total|full|nameplate|annual|rated)\s+(?:\w+\s+)?(?:capacity|production)\s+(?:of\s+)?(?:about\s+|approximately\s+)?([\d.]+)\s*million\s*tonn/,
+    // "total 1.62 million tonnes" (number right after total)
+    /(?:total|full)\s+(?:of\s+)?(?:about\s+|approximately\s+)?([\d.]+)\s*million\s*tonn/,
+    // "facility's total 1.62 million tonnes", "plant's 1.62 million tonnes"
+    /(?:facility|plant|smelter)(?:'s)?\s+(?:total\s+)?(?:about\s+|approximately\s+)?([\d.]+)\s*million\s*tonn/,
+    // "total capacity of 1560 kt"
+    /(?:total|full|nameplate|annual|rated)\s+(?:\w+\s+)?(?:capacity|production)\s+(?:of\s+)?(?:about\s+|approximately\s+)?(\d[\d,]*)\s*(?:kt|ktpa)/,
+  ];
+  for (const pat of totalPatterns) {
+    const m = t.match(pat);
+    if (m) {
+      if (/million/.test(pat.source)) totalPlantKt = Math.round(parseFloat(m[1]) * 1000);
+      else totalPlantKt = parseInt(m[1].replace(/,/g, ''));
+      break;
+    }
+  }
+
+  // Now look for cut amounts — try all patterns and collect candidates
+  const ktMatch = t.match(/(\d[\d,]*)\s*(?:kt|ktpa|thousand\s+tonn)/);
+  const tonneMatch = t.match(/(\d[\d,]*)\s*(?:tonn|mt|metric)/);
+  const millionMatch = t.match(/([\d.]+)\s*million\s*tonn/);
+
+  // Collect all candidate cut amounts (in kt), excluding any that match totalPlantKt
+  const cutCandidates = [];
+  if (ktMatch) {
+    const val = parseInt(ktMatch[1].replace(/,/g, ''));
+    if (!totalPlantKt || val !== totalPlantKt) cutCandidates.push(val);
+  }
+  if (tonneMatch) {
+    const val = parseInt(tonneMatch[1].replace(/,/g, ''));
+    if (val > 10000) {
+      const ktVal = Math.round(val / 1000);
+      if (!totalPlantKt || ktVal !== totalPlantKt) cutCandidates.push(ktVal);
+    }
+  }
+  if (millionMatch) {
+    const val = Math.round(parseFloat(millionMatch[1]) * 1000);
+    if (!totalPlantKt || val !== totalPlantKt) cutCandidates.push(val);
+  }
+  // Pick the smallest candidate (most likely to be the cut, not a total)
+  if (cutCandidates.length > 0) {
+    result.cutKt = Math.min(...cutCandidates);
+  }
+
+  // If we found both a cut amount and a total plant capacity, derive the percentage
+  if (result.cutKt && totalPlantKt && !result.cutPct) {
+    const derivedPct = Math.round((result.cutKt / totalPlantKt) * 100);
+    if (derivedPct > 0 && derivedPct <= 100) result.cutPct = derivedPct;
+  }
+
+  // Look for potline/line counts — flexible matching:
+  //  "3 lines", "three potlines", "3 reduction lines", "shut down 2 of its smelting lines"
+  // LINE_TYPE matches: "smelting lines", "reduction lines", "potlines", "pot lines", "lines"
+  const LINE_TYPE = '(?:smelting\\s+|reduction\\s+|alumin\\w+\\s+)?(?:pot\\s*)?lines?';
+  const NUM = '(\\d+|one|two|three|four|five|six|seven|eight|nine|ten)';
+  const numberWords = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+  const linePatterns = [
+    new RegExp(`${NUM}\\s+(?:of\\s+(?:its\\s+|their\\s+|the\\s+)?(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten)\\s+)?${LINE_TYPE}`),
+    new RegExp(`(?:shut(?:ting)?\\s*(?:down)?|clos(?:ed?|ing)|halt(?:ed|ing)?|suspend(?:ed|ing)?|curtail(?:ed|ing)?|idl(?:ed?|ing))\\s+(?:about\\s+|approximately\\s+)?${NUM}\\s+${LINE_TYPE}`),
+  ];
+  for (const pat of linePatterns) {
+    const m = t.match(pat);
+    if (m) { result.linesDown = numberWords[m[1]] || parseInt(m[1]); break; }
+  }
+
+  // Look for total lines: "of its 6 lines", "out of their five reduction lines", "6 lines total"
+  // Requires possessive (its/their/the) or "total" to avoid matching "of 3 lines" as total
+  const totalLinePatterns = [
+    new RegExp(`(?:of|out\\s+of|from)\\s+(?:its|their|the)\\s+${NUM}\\s+${LINE_TYPE}`),
+    new RegExp(`(?:of|out\\s+of|from)\\s+${NUM}\\s+total\\s+${LINE_TYPE}`),
+    new RegExp(`${NUM}\\s+${LINE_TYPE}\\s+(?:in\\s+)?(?:total|overall)`),
+  ];
+  if (!result.totalLines) {
+    for (const pat of totalLinePatterns) {
+      const m = t.match(pat);
+      if (m) {
+        const val = numberWords[m[1]] || parseInt(m[1]);
+        // Don't set totalLines = linesDown (that's a parsing error, not a real "X of X" scenario)
+        if (val !== result.linesDown) {
+          result.totalLines = val;
+          break;
+        }
+      }
+    }
+  }
+
+  // "X of Y lines" pattern: "three of its six smelting lines", "3 of 6 reduction lines"
+  const xOfYLines = t.match(new RegExp(`${NUM}\\s+(?:of\\s+(?:its\\s+|their\\s+|the\\s+)?)${NUM}\\s+${LINE_TYPE}`));
+  if (xOfYLines) {
+    result.linesDown = numberWords[xOfYLines[1]] || parseInt(xOfYLines[1]);
+    result.totalLines = numberWords[xOfYLines[2]] || parseInt(xOfYLines[2]);
+  }
+
+  // Look for LME price mention: "$2,700", "$3,546.50", "$2,700/t"
+  const priceMatch = t.match(/\$\s*([\d,]+(?:\.\d{2})?)\s*(?:\/t|per\s+tonn)/);
+  if (priceMatch) result.priceMention = priceMatch[1];
+
+  // Build a human-readable data snippet
+  const parts = [];
+  if (result.cutPct) parts.push(`${result.cutPct}% capacity cut`);
+  if (result.cutKt) parts.push(`~${result.cutKt} kt/yr affected`);
+  if (result.linesDown) parts.push(`${result.linesDown} line(s) down${result.totalLines ? ` of ${result.totalLines}` : ''}`);
+  if (result.priceMention) parts.push(`LME $${result.priceMention}/t`);
+  result.snippet = parts.length > 0 ? parts.join(' · ') : null;
+
+  return result;
+}
+
+// Calculate suggested operating rate from extracted data
+function calcSuggestedRate(capData, smelter, isNegative, headline) {
+  const hl = (headline || '').toLowerCase();
+
+  // Check for "from shutdown to X%" restart pattern — return the target rate directly
+  const restartTo = hl.match(/(?:from\s+(?:full\s+|complete\s+)?(?:shut\s*down|closure|idle|offline)|shift\w*|restart\w*|resum\w*|ramp\w*)\s+(?:\w+\s+){0,4}(?:to|at)\s+(?:about\s+|approximately\s+)?(\d{1,3})[\s]*(?:%|percent)/i);
+  if (restartTo) {
+    return parseInt(restartTo[1]); // "to 60% capacity" → rate = 60%
+  }
+
+  // For positive news: check if we have extracted data, else assume 90%
+  if (!isNegative) {
+    // "to X% capacity" patterns (operating rate, not cut)
+    const toCapacity = hl.match(/to\s+(?:about\s+|approximately\s+)?(\d{1,3})[\s]*(?:%|percent)\s*(?:capacity|operational|operation|production)?/i);
+    if (toCapacity) return parseInt(toCapacity[1]);
+    return 90; // default restart assumption
+  }
+
+  // Best case: we have a direct percentage
+  if (capData.cutPct && capData.cutPct > 0 && capData.cutPct <= 100) {
+    return Math.max(0, 100 - capData.cutPct);
+  }
+
+  // Second: we have absolute capacity cut vs known smelter capacity
+  if (capData.cutKt && smelter.capacity > 0) {
+    const pctLost = Math.round((capData.cutKt / smelter.capacity) * 100);
+    if (pctLost > 0 && pctLost <= 100) return Math.max(0, 100 - pctLost);
+  }
+
+  // Third: line count — use per-line capacity weights if available (lines are often unequal)
+  // e.g. Alba: Lines 1-3 are old/small (19% of capacity), Lines 4-6 are new/large (81%)
+  if (capData.linesDown) {
+    if (smelter.linePct && Array.isArray(smelter.linePct)) {
+      // Sum the N smallest lines (shutdowns typically affect oldest/smallest first)
+      const sorted = [...smelter.linePct].sort((a, b) => a - b);
+      const pctDown = sorted.slice(0, capData.linesDown).reduce((s, v) => s + v, 0);
+      if (pctDown > 0 && pctDown <= 100) return Math.max(0, 100 - pctDown);
+    }
+    // Fallback: assume equal-size lines
+    const estTotalLines = capData.totalLines || smelter.potlines || (smelter.capacity > 800 ? 5 : smelter.capacity > 400 ? 4 : 3);
+    const pctDown = Math.round((capData.linesDown / estTotalLines) * 100);
+    if (pctDown > 0 && pctDown <= 100) return Math.max(0, 100 - pctDown);
+  }
+
+  // Smart fallback based on headline severity (no numbers found)
+  // IMPORTANT: "shutdown of lines/potlines" is PARTIAL, not full.
+  // Only "complete shutdown" / "permanently closed" = 0%.
+  if (/\b(complete|full|total|permanent)\s+(shut|clos)/.test(hl)) return 0;
+  if (/\b(mothball|permanently\s+clos)/.test(hl)) return 0;
+
+  // "shutdown of ... lines/potlines" = explicitly partial (not the whole plant)
+  // If we have per-line capacity weights, use smallest line; else assume 1/N
+  if (/\bshut\w*\s+(?:down\s+)?(?:of\s+)?(?:\w+\s+){0,3}(?:smelting\s+|reduction\s+|pot\s*)?lines?\b/.test(hl)) {
+    if (smelter.linePct) {
+      const smallest = Math.min(...smelter.linePct);
+      return Math.max(0, 100 - smallest);
+    }
+    if (smelter.potlines) {
+      return Math.max(0, 100 - Math.round(100 / smelter.potlines));
+    }
+    return 80;
+  }
+
+  // Generic shutdown (could be full or partial — unknown)
+  if (/\b(shut\s*down|shutdown)\b/.test(hl)) return 50;
+  if (/\b(halt|offline|force\s*majeure|suspend|idle)\b/.test(hl)) return 30;
+  if (/\b(curtail|reduc|cut)\b/.test(hl)) return 60;
+  return 50;
+}
+
+// ===== ARTICLE CONTENT FETCHER =====
+// Tries to fetch the actual article to extract richer capacity data
+const articleCache = {};
+
+// Additional CORS proxies for article content (beyond the RSS ones)
+const ARTICLE_PROXIES = [
+  { name: 'allorigins', buildUrl: (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}` },
+  { name: 'corsproxy.io', buildUrl: (u) => `https://corsproxy.io/?${encodeURIComponent(u)}` },
+  { name: 'codetabs', buildUrl: (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}` },
+  { name: 'thingproxy', buildUrl: (u) => `https://thingproxy.freeboard.io/fetch/${u}` },
+];
+
+function stripHtmlToText(html) {
+  return html
+    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&[^;]+;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .substring(0, 5000);
+}
+
+async function fetchArticleContent(url) {
+  if (articleCache[url]) return articleCache[url];
+
+  // Try each article proxy
+  for (const proxy of ARTICLE_PROXIES) {
+    try {
+      const proxyUrl = proxy.buildUrl(url);
+      const resp = await fetch(proxyUrl, { signal: AbortSignal.timeout(8000) });
+      if (!resp.ok) continue;
+      const html = await resp.text();
+      const text = stripHtmlToText(html);
+      if (text.length > 100) { // Ensure we got real content
+        articleCache[url] = text;
+        return text;
+      }
+    } catch (e) {
+      // Try next proxy
+    }
+  }
+
+  // Last resort: try Google AMP cache version
+  try {
+    const urlObj = new URL(url);
+    const ampUrl = `https://${urlObj.hostname.replace(/\./g, '-')}.cdn.ampproject.org/c/s/${urlObj.hostname}${urlObj.pathname}`;
+    const resp = await fetch(ARTICLE_PROXIES[0].buildUrl(ampUrl), { signal: AbortSignal.timeout(8000) });
+    if (resp.ok) {
+      const html = await resp.text();
+      const text = stripHtmlToText(html);
+      if (text.length > 100) {
+        articleCache[url] = text;
+        return text;
+      }
+    }
+  } catch (e) { /* ignore */ }
+
+  return null;
+}
+
+// Track dismissed alerts
+// Version tag — bump this to clear stale dismiss/override caches after engine changes
+const ENGINE_VERSION = 20;
+if (localStorage.getItem('al_engine_version') !== String(ENGINE_VERSION)) {
+  localStorage.removeItem('al_dismissed_alerts');
+  localStorage.removeItem('al_smelter_overrides');
+  localStorage.removeItem('al_extrusion_overrides');
+  localStorage.removeItem('al_audit_log');
+  localStorage.removeItem('al_threat_events');
+  localStorage.setItem('al_engine_version', String(ENGINE_VERSION));
+  console.log('Engine upgraded — cleared all stale caches including audit log');
+}
+let dismissedAlerts = JSON.parse(localStorage.getItem('al_dismissed_alerts') || '[]');
+
+function matchNewsToSmelters(newsItems) {
+  const alerts = [];
+  const seenKeys = new Set();
+
+  for (const item of newsItems) {
+    const fullText = (item.title + ' ' + (item.description || '')).toLowerCase();
+
+    // Find smelter matches using WEIGHTED scoring
+    // A smelter must reach a minimum score to be considered a real match.
+    // This prevents "aluminium smelting lines" from matching every smelter.
+    const smelterScores = new Map(); // id -> { score, smelter, region, matchedWords }
+    for (const kw of SMELTER_KEYWORDS) {
+      const inTitle = kw.pattern.test(item.title);
+      const inDesc = kw.pattern.test(item.description || '');
+      if (inTitle || inDesc) {
+        const existing = smelterScores.get(kw.id) || { score: 0, smelter: kw.smelter, region: kw.region, matchedWords: [] };
+        existing.score += kw.weight * (inTitle ? 2 : 1); // Title matches worth 2x
+        existing.matchedWords.push(kw.word);
+        smelterScores.set(kw.id, existing);
+      }
+    }
+
+    // Filter: require minimum score of 3 to be a real match
+    // (e.g. "Alba" in title = 2 weight × 2 title bonus = 4 → match)
+    // (e.g. "Aluminium" alone would be filtered out by stoplist now)
+    const matchedSmelters = new Map();
+    for (const [id, data] of smelterScores) {
+      if (data.score >= 3) {
+        matchedSmelters.set(id, data);
+      }
+    }
+
+    if (matchedSmelters.size === 0) continue;
+
+    // Classify the type of news
+    let actionType = 'mention';
+    let suggestedStatus = null;
+
+    // FIRST: check for restart/recovery patterns that override negative keywords.
+    // "Shifts from Full Shutdown to 60% Capacity" = POSITIVE (restarting)
+    // "from shutdown to X%", "resumes at X%", "ramps up to X%"
+    const RESTART_PATTERN = /(?:shift|mov|transition|switch|return|recover|ramp|restart|resum|re-?start|bring.*back)\w*\s+(?:\w+\s+){0,4}(?:from\s+)?(?:full\s+)?(?:shut\s*down|closure|idle|offline)\s+(?:\w+\s+){0,3}(?:to|at)\s+(\d{1,3})[\s]*(?:%|percent)/i;
+    const FROM_TO_PATTERN = /from\s+(?:full\s+|complete\s+|total\s+)?(?:shut\s*down|closure|idle|offline)\s+(?:\w+\s+){0,3}(?:to|at)\s+(\d{1,3})[\s]*(?:%|percent)/i;
+
+    const restartMatch = fullText.match(RESTART_PATTERN) || fullText.match(FROM_TO_PATTERN);
+
+    // DOWNSTREAM / NON-SMELTER detection:
+    // Articles about extrusion plants, rolling mills, fabrication, or downstream products
+    // should NOT affect smelter capacity — even if they mention "halt" or "shutdown".
+    // Key signal: article is about downstream AND either (a) explicitly says smelters are fine,
+    // or (b) the negative action targets downstream operations specifically.
+    const DOWNSTREAM_TERMS = /\b(extru\w+|extrusion\s+plant|rolled\s+product|rolling\s+mill|fabricat\w+|downstream|flat[\s-]?rolled|sheet\s+plant|foil\s+plant|wire\s+rod|billet\s+cast|semi[\s-]?finished|value[\s-]?added\s+product)/i;
+    const SMELTER_OK_TERMS = /\bsmelter\w*\s+(?:\w+\s+){0,3}(?:remain|continu|operat|unaffect|running|intact|normal)/i;
+    const DOWNSTREAM_ACTION = /\b(?:halt|stop|shut|suspend|clos|curtail)\w*\s+(?:\w+\s+){0,4}(?:extru\w+|downstream|rolled|fabricat|flat[\s-]?roll)/i;
+    const DOWNSTREAM_ACTION2 = /\b(?:extru\w+|downstream|rolled\s+product|fabricat\w+)\s+(?:\w+\s+){0,3}(?:halt|stop|shut|suspend|clos|curtail)/i;
+    const isDownstreamOnly = DOWNSTREAM_TERMS.test(fullText) && (
+      SMELTER_OK_TERMS.test(fullText) ||
+      DOWNSTREAM_ACTION.test(fullText) ||
+      DOWNSTREAM_ACTION2.test(fullText) ||
+      // Title specifically mentions extrusion/downstream + negative action
+      (DOWNSTREAM_TERMS.test(item.title) && STATUS_NEGATIVE.test(item.title))
+    );
+
+    // DENIAL/NEGATION detection: "denies halt", "refutes shutdown claims", "says unaffected"
+    // If the article is DENYING the negative event, treat as neutral mention, not negative.
+    const DENIAL_PATTERN = /\b(deni\w+|refut\w+|reject\w+|dismiss\w+|disput\w+|rebuff\w+|debunk\w+|contradict\w+|ruled\s+out|rules?\s+out)\b.*\b(halt|shut\s*down|shutdown|curtail|clos|suspend|offline|cut|reduc|outage|force\s+majeure)/i;
+    const DENIAL_PATTERN2 = /\b(halt|shut\s*down|shutdown|curtail|clos|suspend|offline|cut|reduc|outage|force\s+majeure)\b.*\b(deni\w+|refut\w+|reject\w+|dismiss\w+|untrue|false|baseless|unfounded|inaccurate|incorrect)/i;
+    const UNAFFECTED_PATTERN = /\b(unaffected|not\s+affect\w+|no\s+impact|largely\s+unaffected|operations?\s+(?:are\s+)?normal|running\s+normal|business\s+as\s+usual|no\s+disruption|no\s+curtailment|no\s+shutdown|not\s+shut|continues?\s+(?:to\s+)?operat)/i;
+    const isDenial = DENIAL_PATTERN.test(fullText) || DENIAL_PATTERN2.test(fullText) || UNAFFECTED_PATTERN.test(fullText);
+
+    if (restartMatch) {
+      // This is a RESTART, not a shutdown
+      actionType = 'positive';
+      suggestedStatus = 'curtailed'; // restarting but not yet at full capacity
+    } else if (isDownstreamOnly) {
+      // Article is about EXTRUSION/DOWNSTREAM operations, not smelting.
+      // "Hindalco halts production of extruded aluminium products" ≠ smelter curtailment.
+      actionType = 'mention';
+      suggestedStatus = null;
+    } else if (isDenial) {
+      // Article DENIES the negative event — treat as neutral mention
+      actionType = 'mention';
+      suggestedStatus = null;
+    } else if (STATUS_POSITIVE.test(fullText) && !STATUS_NEGATIVE.test(fullText)) {
+      actionType = 'positive';
+      suggestedStatus = 'running';
+    } else if (STATUS_NEGATIVE.test(fullText)) {
+      actionType = 'negative';
+      suggestedStatus = 'curtailed';
+    } else if (STATUS_POSITIVE.test(fullText)) {
+      // Positive keywords present but negative also present — check context
+      actionType = 'positive';
+      suggestedStatus = 'running';
+    } else if (STATUS_RISK.test(fullText)) {
+      actionType = 'risk';
+    }
+
+    // Extract quantitative capacity data from title + description
+    const capData = extractCapacityData(item.title + ' ' + (item.description || ''));
+
+    for (const [id, { smelter, region, matchedWords }] of matchedSmelters) {
+      const key = `${id}-${item.title.substring(0, 40)}`;
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+
+      const isDismissed = dismissedAlerts.includes(key);
+
+      let suggestedRate = null;
+      if (actionType === 'negative' || actionType === 'positive') {
+        suggestedRate = calcSuggestedRate(capData, smelter, actionType === 'negative', item.title);
+      }
+
+      // Only set offline if headline explicitly says COMPLETE/FULL shutdown of the
+      // whole plant — NOT "shutdown of lines" which is partial,
+      // and NOT "from full shutdown to X%" which is a RESTART.
+      if (actionType === 'negative' && /\b(complete|full|total|permanent)\s+(shut\s*down|closure)/i.test(fullText)
+          && !/from\s+(?:full|complete|total)\s+shut/i.test(fullText)) {
+        suggestedStatus = 'offline';
+        suggestedRate = 0;
+      }
+
+      alerts.push({
+        key,
+        smelterId: id,
+        smelterName: smelter.name,
+        smelterRegion: region,
+        currentStatus: smelter.status,
+        currentRate: smelter.rate,
+        smelterCapacity: smelter.capacity,
+        actionType,
+        suggestedStatus,
+        suggestedRate,
+        capData,
+        matchedWords,
+        headline: item.title.replace(/ - [^-]+$/, ''),
+        description: item.description || '',
+        link: item.link,
+        source: item.source,
+        date: item.pubDate,
+        dismissed: isDismissed,
+        articleFetched: false,
+      });
+    }
+  }
+
+  const priority = { negative: 0, risk: 1, positive: 2, mention: 3 };
+  alerts.sort((a, b) => priority[a.actionType] - priority[b.actionType]);
+
+  return alerts;
+}
+
+// ===== CHANGE AUDIT LOG =====
+// Persisted log of every automatic and manual capacity change with reasoning
+let auditLog = JSON.parse(localStorage.getItem('al_audit_log') || '[]');
+
+function addAuditEntry(smelterId, smelterName, region, oldStatus, oldRate, newStatus, newRate, reason, source, link) {
+  // Dedup: if the most recent entry for this smelter has the same link/source, update it instead of adding a duplicate
+  const existingIdx = auditLog.findIndex(e => e.smelterId === smelterId && e.link && e.link === link);
+  if (existingIdx >= 0) {
+    // Replace the old entry with updated data (new engine may have better calculation)
+    auditLog.splice(existingIdx, 1);
+  }
+
+  const entry = {
+    timestamp: new Date().toISOString(),
+    smelterId, smelterName, region,
+    oldStatus, oldRate, newStatus, newRate,
+    reason, // human-readable explanation
+    source, // 'auto-news', 'auto-article', 'manual'
+    link: link || null,
+  };
+  auditLog.unshift(entry); // newest first
+  if (auditLog.length > 500) auditLog = auditLog.slice(0, 500);
+  localStorage.setItem('al_audit_log', JSON.stringify(auditLog));
+  return entry;
+}
+
+function getAuditForSmelter(smelterId) {
+  return auditLog.filter(e => e.smelterId === smelterId);
+}
+
+// ===== BASELINE AUDIT ENTRIES =====
+// For smelters that start with non-default status (not running@100%), seed an audit entry
+// explaining the initial state so users can see WHY a smelter is at a given rate.
+const BASELINE_REASONS = {
+  'novokuz':    'Older facility, historically operates below full nameplate capacity.',
+  'taishet':    'Phase 2 expansion ramp-up in progress — not yet at full nameplate capacity.',
+  'hongqiao':   'China capacity cap policy limits utilization across major producers.',
+  'chalco':     'Gradual ramp across multiple sites; some older lines below peak.',
+  'xinfa':      'Partial environmental compliance curtailments in Shandong province.',
+  'easthope':   'Minor seasonal power constraints in Xinjiang.',
+  'yunnan':     'Recurring seasonal hydropower shortages in Yunnan province force annual dry-season curtailments (typically Dec–May).',
+  'china-other':'China approaching 45 Mt national cap — incremental expansions constrained.',
+  'dunkerque':  'High European energy costs have led to sustained partial curtailment since 2022.',
+  'trimet':     'German energy cost crisis caused partial curtailment of all three Trimet sites since late 2021.',
+  'slovalco':   'Permanently closed in 2022 due to unsustainable energy costs in Slovakia. Hydro confirmed no restart.',
+  'san-ciprian':'Alcoa idled San Ciprian in late 2021 (energy costs). Partial restart began mid-2024 at ~30% capacity; full ramp-up subject to energy deal negotiations with Spanish government.',
+  'century':    'Hawesville and Sebree running below capacity due to legacy power contract constraints.',
+  'warrick':    'Operating below nameplate; one potline permanently curtailed.',
+  'nalco':      'Government-owned; historically operates slightly below nameplate.',
+  'tomago':     'Reduced from 3 to ~2.85 potlines equivalent due to NSW energy cost pressures.',
+  'portland':   'Alcoa Portland operating below full capacity following 2016 potline incident; gradual partial recovery.',
+  'boyne':      'Minor curtailment due to Queensland energy market volatility.',
+  'tiwai':      'Rio Tinto deferred planned 2024 closure to 2028 after new Meridian power deal, but runs slightly below peak.',
+  'hillside':   'South32 maintains slight buffer below full rate due to ongoing Eskom load-shedding risk.',
+  'mozal':      'Chronic Mozambique grid constraints limit Mozal to ~85% of nameplate.',
+  'alcoa-ca':   'Becancour partially curtailed since 2018 labour dispute; Deschambault and Baie-Comeau near full.',
+  // Extrusion plants
+  'ext-hydro-de':       'Hydro closing Lüdenscheid plant (2026) as part of 5-plant European restructuring due to energy costs and weak demand.',
+  'ext-sapa-uk':        'Hydro closing Cheltenham and Bedwas UK plants (2026); European extrusion demand down ~1% YoY.',
+  'ext-china-zhongwang':'US Commerce Dept final AD/CVD determination Sept 2024: Zhongwang received 374% AFA rate for non-cooperation.',
+  'ext-china-other':    'Global extrusion capacity ~49.9 Mt vs ~34.3 Mt demand (2024). China 60-65% of capacity; fragmented market with 1,600+ operators.',
+  'ext-hydro-us':       'NA extrusion demand down 4% in Q1 2025, down 1% in Q2 2025 YoY. Weak commercial transport and automotive segments.',
+  'ext-hulamin':        'SA load-shedding returned Jan 2025 (Stage 6 in Feb 2025). Hulamin uses backup generators but throughput constrained.',
+  'ext-ykk':            'YKK AP expanding Indonesia and Okinawa supply bases to serve growing Asian demand; Japan domestic demand softer.',
+  'ext-italy-other':    'European extrusion market overcapacity; EU demand estimated down ~1% in early 2025. Italy Veneto cluster largest in EU.',
+  'ext-alcoa-ext':      'Howmet/Arconic extrusions: moderate demand softness in transport and industrial segments.',
+};
+
+// Source URLs for baseline audit entries (smelters + extruders)
+const BASELINE_SOURCES = {
+  // Smelters
+  'san-ciprian':  'https://www.reuters.com/business/energy/alcoa-restart-san-ciprian-aluminium-smelter-spain-2024-06-03/',
+  'yunnan':       'https://www.reuters.com/markets/commodities/china-yunnan-province-orders-aluminium-output-cuts-sources-2023-01-06/',
+  'dunkerque':    'https://www.reuters.com/business/energy/frances-dunkirk-aluminium-smelter-cut-output-22-amid-power-crisis-2022-09-19/',
+  'slovalco':     'https://www.reuters.com/business/norsk-hydro-shut-slovak-aluminium-smelter-slovalco-2022-09-27/',
+  'trimet':       'https://www.reuters.com/business/energy/german-aluminium-smelter-trimet-cuts-output-due-high-power-prices-2022-03-08/',
+  'portland':     'https://www.abc.net.au/news/2016-11-01/alcoa-portland-smelter-damaged-by-power-outage/7983510',
+  'tiwai':        'https://www.reuters.com/markets/commodities/rio-tinto-keep-new-zealand-aluminium-smelter-open-until-2044-2024-09-17/',
+  'hillside':     'https://www.reuters.com/article/us-south32-results-idUSKBN2A40J5/',
+  'mozal':        'https://www.reuters.com/business/energy/south32-mozambique-smelter-output-drops-power-supply-issues-2023-01-26/',
+  // Extruders
+  'ext-hydro-de':       'https://www.hydro.com/en/global/media/news/2025/hydro-to-close-five-european-extrusion-plants/',
+  'ext-sapa-uk':        'https://www.hydro.com/en/global/media/news/2025/hydro-to-close-five-european-extrusion-plants/',
+  'ext-china-zhongwang':'https://www.internationaltradeinsights.com/2024/05/commerce-issues-preliminary-antidumping-determination-in-aluminum-extrusions-investigations-in-14-countries-invites-further-comments-on-scope/',
+  'ext-china-other':    'https://www.alcircle.com/news/global-aluminium-extrusion-market-stabilises-in-2025-as-china-rises-europe-slows-and-growth-builds-across-asia-americas-and-mea-116334',
+  'ext-hydro-us':       'https://www.hydro.com/en/global/media/news/2025/hydros-first-quarter-2025-results-strong-upstream-results-navigating-global-trade-uncertainty/',
+  'ext-hulamin':        'https://www.pv-magazine.com/2025/02/03/load-shedding-returns-to-south-africa/',
+  'ext-ykk':            'https://www.ykkapglobal.com/en/company/download/asset/data/report2025_en.pdf',
+  'ext-italy-other':    'https://www.alcircle.com/news/global-aluminium-extrusion-market-stabilises-in-2025-as-china-rises-europe-slows-and-growth-builds-across-asia-americas-and-mea-116334',
+  'ext-alcoa-ext':      'https://www.howmet.com/wp-content/uploads/sites/3/2025/02/Howmet-Aerospace-Reports-Fourth-Quarter-and-Full-Year-2024-Results.pdf',
+};
+
+// Capacity figure sources — maps plant/smelter ID → URL where the kt/yr number was derived
+const CAPACITY_SOURCES = {
+  // ── Extruders ──
+  'ext-sapa-no':        'https://www.hydro.com/en/global/about-hydro/management-and-organization/organization-overview/hydro-extrusions/',
+  'ext-hydro-de':       'https://www.hydro.com/en/global/media/news/2025/hydro-to-close-five-european-extrusion-plants/',
+  'ext-sapa-uk':        'https://www.hydro.com/en/global/media/news/2025/hydro-to-close-five-european-extrusion-plants/',
+  'ext-hydro-ib':       'https://www.hydro.com/en/global/about-hydro/management-and-organization/organization-overview/hydro-extrusions/',
+  'ext-constellium':    'https://www.constellium.com/locations',
+  'ext-nedal':          'https://www.nedal.com/',
+  'ext-boal':           'https://www.boalgroup.com/',
+  'ext-purso':          'https://www.purso.fi/en/',
+  'ext-metra':          'https://www.metra.eu/en/',
+  'ext-alexdrink':      'https://www.hai-aluminium.com/',
+  'ext-schuco':         'https://www.schueco.com/',
+  'ext-reynaers':       'https://www.reynaers.com/',
+  'ext-aluprof':        'https://grupakety.com/en/our-business/extrusion-segment/',
+  'ext-real':           'https://www.realalloy.com/',
+  'ext-sapa-fr':        'https://www.hydro.com/en/global/about-hydro/management-and-organization/organization-overview/hydro-extrusions/',
+  'ext-italy-other':    'https://www.alcircle.com/news/global-aluminium-extrusion-market-stabilises-in-2025-as-china-rises-europe-slows-and-growth-builds-across-asia-americas-and-mea-116334',
+  'ext-hindalco':       'https://www.hindalco.com/about-us/manufacturing/renukoot',
+  'ext-press-metal':    'https://www.insage.com.my/interactiveAR/PMETAL/interactiveAR2024/',
+  'ext-gulf-ext':       'https://www.gulfextrusions.com/',
+  'ext-china-zhongwang':'https://en.wikipedia.org/wiki/China_Zhongwang',
+  'ext-china-other':    'https://www.alcircle.com/news/with-global-aluminium-extrusion-consumption-around-35-25-mt-in-2025-how-are-various-sectors-and-regions-performing-117663',
+  'ext-ykk':            'https://www.ykkapglobal.com/en/company/download/asset/data/report2025_en.pdf',
+  'ext-jindal':         'https://www.jindalaluminium.com/',
+  'ext-maan':           'https://www.maanaluminium.com/',
+  'ext-hydro-us':       'https://www.hydro.com/en/global/media/news/2024/hydro-opens-new-extrusion-press-and-increases-recycling-capacity-in-cressona-pennsylvania/',
+  'ext-constellium-us': 'https://www.constellium.com/locations/muscle-shoals',
+  'ext-alcoa-ext':      'https://www.howmet.com/eur-extrusions/',
+  'ext-novelis':        'https://novelis.com/',
+  'ext-bonnell':        'https://www.bonnellaluminum.com/',
+  'ext-capral':         'https://www.capral.com.au/',
+  'ext-hulamin':        'https://www.hulamin.com/',
+  // ── Smelters — Middle East ──
+  'alba':         'https://www.albasmelter.com/',
+  'ega-ja':       'https://www.ega.ae/en/about-ega/what-we-do/aluminium-smelting',
+  'ega-at':       'https://www.ega.ae/en/about-ega/what-we-do/aluminium-smelting',
+  'maaden':       'https://www.maaden.com.sa/en/business/aluminium',
+  'sohar':        'https://www.soharaluminium.com/',
+  'qatalum':      'https://www.qatalum.com/About-Us',
+  'me-other':     'https://international-aluminium.org/statistics/primary-aluminium-production/',
+  // ── Smelters — Russia ──
+  'bratsk':       'https://rusal.ru/en/aluminum/aluminium-smelters/bratsk-aluminium-smelter/',
+  'kraz':         'https://rusal.ru/en/aluminum/aluminium-smelters/krasnoyarsk-aluminium-smelter/',
+  'sayanog':      'https://rusal.ru/en/aluminum/aluminium-smelters/sayanogorsk-aluminium-smelter/',
+  'novokuz':      'https://rusal.ru/en/aluminum/aluminium-smelters/novokuznetsk-aluminium-smelter/',
+  'taishet':      'https://rusal.ru/en/aluminum/aluminium-smelters/taishet-aluminium-smelter/',
+  'bemo':         'https://rusal.ru/en/aluminum/aluminium-smelters/boguchansky-aluminium-smelter/',
+  // ── Smelters — China ──
+  'hongqiao':     'https://www.alcircle.com/news/global-aluminium-extrusion-leaders-2025-top-producers-with-their-output-capacity-and-expansion-plans-117296',
+  'chalco':       'https://en.wikipedia.org/wiki/Aluminum_Corporation_of_China',
+  'xinfa':        'https://en.wikipedia.org/wiki/Xinfa_Group',
+  'easthope':     'https://en.wikipedia.org/wiki/East_Hope_Group',
+  'yunnan':       'https://www.reuters.com/markets/commodities/china-yunnan-province-orders-aluminium-output-cuts-sources-2023-01-06/',
+  'china-other':  'https://www.alcircle.com/news/with-global-aluminium-extrusion-consumption-around-35-25-mt-in-2025-how-are-various-sectors-and-regions-performing-117663',
+  // ── Smelters — India ──
+  'jharsuguda':   'https://www.vedantalimited.com/our-business/aluminium',
+  'balco':        'https://www.vedantalimited.com/our-business/aluminium',
+  'hindalco-a':   'https://www.hindalco.com/operations/aluminium-smelting/',
+  'hindalco-m':   'https://www.hindalco.com/operations/aluminium-smelting/',
+  'nalco':        'https://nalcoindia.com/about-us/',
+  // ── Smelters — Europe ──
+  'dunkerque':    'https://www.reuters.com/business/energy/frances-dunkirk-aluminium-smelter-cut-output-22-amid-power-crisis-2022-09-19/',
+  'hydro-no':     'https://www.hydro.com/en/global/about-hydro/our-businesses/',
+  'trimet':       'https://www.trimet.eu/en/',
+  'isal':         'https://www.riotinto.com/en/operations/iceland/isal',
+  'fjardaal':     'https://www.alcoa.com/iceland/en/',
+  'alcoa-no':     'https://www.alcoa.com/norway/en/',
+  'saint-jean':   'https://www.trimet.eu/en/',
+  'slovalco':     'https://www.reuters.com/business/norsk-hydro-shut-slovak-aluminium-smelter-slovalco-2022-09-27/',
+  'san-ciprian':  'https://www.reuters.com/business/energy/alcoa-restart-san-ciprian-aluminium-smelter-spain-2024-06-03/',
+  // ── Smelters — Americas ──
+  'alcoa-ca':     'https://www.alcoa.com/canada/en/',
+  'alouette':     'https://www.alouette.com/en/',
+  'kitimat':      'https://www.riotinto.com/en/operations/canada/kitimat',
+  'century':      'https://www.centuryaluminum.com/',
+  'warrick':      'https://www.alcoa.com/global/en/who-we-are/smelting.asp',
+  'albras':       'https://www.hydro.com/en/global/about-hydro/hydro-worldwide/south-america/brazil/albras/',
+  'alumar':       'https://www.alcoa.com/brazil/en/',
+  'votorantim':   'https://www.cba.com.br/en/',
+  // ── Smelters — Oceania & Africa ──
+  'tomago':       'https://en.wikipedia.org/wiki/Tomago_Aluminium',
+  'portland':     'https://www.portlandaluminium.com/',
+  'boyne':        'https://www.riotinto.com/en/operations/australia/boyne-smelter',
+  'tiwai':        'https://www.riotinto.com/en/operations/new-zealand/nzas',
+  'hillside':     'https://www.south32.net/what-we-do/places-we-work/hillside-aluminium',
+  'mozal':        'https://www.south32.net/what-we-do/places-we-work/mozal-aluminium',
+  'egyptalum':    'https://international-aluminium.org/statistics/primary-aluminium-production/',
+  'alucam':       'https://www.riotinto.com/en/operations/cameroon',
+};
+
+(function seedBaselineAudit() {
+  for (const [region, data] of Object.entries(SMELTER_DB)) {
+    for (const s of data.smelters) {
+      // Skip smelters at default 100%/running with no notes
+      if (s.status === 'running' && s.rate === 100 && !s.notes) continue;
+      // Skip if there's already any audit entry for this smelter
+      if (auditLog.some(e => e.smelterId === s.id)) continue;
+
+      const reason = BASELINE_REASONS[s.id] || s.notes || 'Pre-set baseline status (source: industry knowledge as of early 2026).';
+      auditLog.unshift({
+        timestamp: '2026-01-01T00:00:00.000Z', // baseline date
+        smelterId: s.id,
+        smelterName: s.name,
+        region: region,
+        oldStatus: 'running', oldRate: 100,
+        newStatus: s.status, newRate: s.rate,
+        reason: `Baseline: ${reason}`,
+        source: 'baseline',
+        link: BASELINE_SOURCES[s.id] || null,
+      });
+    }
+  }
+  // Also seed extrusion plants
+  for (const [region, data] of Object.entries(EXTRUSION_DB)) {
+    for (const p of data.plants) {
+      if (p.status === 'running' && p.rate === 100 && !p.notes) continue;
+      if (auditLog.some(e => e.smelterId === p.id)) continue;
+      const reason = BASELINE_REASONS[p.id] || p.notes || 'Pre-set baseline status (source: industry knowledge as of early 2026).';
+      auditLog.unshift({
+        timestamp: '2026-01-01T00:00:00.000Z',
+        smelterId: p.id, smelterName: p.name, region: region,
+        oldStatus: 'running', oldRate: 100,
+        newStatus: p.status, newRate: p.rate,
+        reason: `Baseline: ${reason}`,
+        source: 'baseline', link: BASELINE_SOURCES[p.id] || null,
+      });
+    }
+  }
+
+  if (auditLog.length > 500) auditLog = auditLog.slice(0, 500);
+  localStorage.setItem('al_audit_log', JSON.stringify(auditLog));
+})();
+
+// ===== AUTO-APPLY ENGINE =====
+// Automatically applies capacity changes from news alerts.
+// When multiple alerts exist for the same smelter, the one with the BEST data wins:
+//   1. Has cutPct (exact percentage from article)
+//   2. Has linesDown (line count)
+//   3. Has cutKt (absolute tonnage)
+//   4. Headline-only estimate (lowest confidence)
+function alertDataQuality(alert) {
+  if (alert.capData?.cutPct) return 4;
+  if (alert.capData?.linesDown) return 3;
+  if (alert.capData?.cutKt) return 2;
+  return 1;
+}
+
+function autoApplyAlerts() {
+  let applied = 0;
+
+  // Group actionable alerts by smelter, pick the best one per smelter
+  const bestPerSmelter = new Map();
+  for (const alert of smelterAlerts) {
+    if (alert.dismissed || alert.actionType === 'mention' || alert.actionType === 'risk') continue;
+    if (alert.suggestedStatus == null || alert.suggestedRate == null) continue;
+
+    const existing = bestPerSmelter.get(alert.smelterId);
+    if (!existing || alertDataQuality(alert) > alertDataQuality(existing)) {
+      bestPerSmelter.set(alert.smelterId, alert);
+    }
+  }
+
+  for (const [smelterId, alert] of bestPerSmelter) {
+    const smelter = SMELTER_DB[alert.smelterRegion]?.smelters.find(s => s.id === smelterId);
+    if (!smelter) continue;
+    if (smelter.status === alert.suggestedStatus && Math.abs(smelter.rate - alert.suggestedRate) < 5) continue;
+
+    // Build reason string showing data source
+    let reason;
+    if (alert.capData?.cutPct) {
+      reason = `${alert.capData.cutPct}% capacity cut reported — ${alert.headline}`;
+    } else if (alert.capData?.linesDown) {
+      reason = `${alert.capData.linesDown} line(s) down — ${alert.headline}`;
+    } else if (alert.capData?.cutKt) {
+      reason = `~${alert.capData.cutKt} kt/yr affected — ${alert.headline}`;
+    } else {
+      reason = `${alert.actionType === 'negative' ? 'Shutdown/curtailment' : 'Restart/expansion'} reported — ${alert.headline}`;
+    }
+
+    addAuditEntry(
+      alert.smelterId, alert.smelterName, alert.smelterRegion,
+      smelter.status, smelter.rate,
+      alert.suggestedStatus, alert.suggestedRate,
+      reason, 'auto-news', alert.link
+    );
+
+    smelter.status = alert.suggestedStatus;
+    smelter.rate = alert.suggestedRate;
+    smelter.notes = alert.headline.substring(0, 80);
+    alert.autoApplied = true;
+
+    // Mark other alerts for same smelter as also applied (secondary)
+    for (const other of smelterAlerts) {
+      if (other !== alert && other.smelterId === smelterId && !other.dismissed) {
+        other.autoApplied = true;
+      }
+    }
+
+    applied++;
+  }
+
+  if (applied > 0) {
+    saveSmelterOverrides();
+    console.log(`Auto-applied ${applied} capacity change(s) from news`);
+  }
+  return applied;
+}
+
+// ===== ARTICLE ENRICHMENT =====
+// After initial render, fetch actual articles for richer data, then re-apply
+async function enrichAlertsFromArticles() {
+  const toEnrich = smelterAlerts.filter(a => !a.dismissed && !a.articleFetched && (a.actionType === 'negative' || a.actionType === 'positive'));
+  let enriched = 0;
+
+  for (const alert of toEnrich.slice(0, 5)) {
+    alert.articleFetched = true;
+    try {
+      const articleText = await fetchArticleContent(alert.link);
+      if (!articleText) continue;
+
+      const enrichedData = extractCapacityData(articleText);
+      let improved = false;
+
+      if (enrichedData.cutPct && !alert.capData.cutPct) {
+        alert.capData.cutPct = enrichedData.cutPct;
+        improved = true;
+      }
+      if (enrichedData.linesDown && !alert.capData.linesDown) {
+        alert.capData.linesDown = enrichedData.linesDown;
+        alert.capData.totalLines = enrichedData.totalLines || alert.capData.totalLines;
+        improved = true;
+      }
+      if (enrichedData.cutKt && !alert.capData.cutKt) {
+        alert.capData.cutKt = enrichedData.cutKt;
+        improved = true;
+      }
+      if (enrichedData.priceMention && !alert.capData.priceMention) {
+        alert.capData.priceMention = enrichedData.priceMention;
+      }
+
+      // Rebuild snippet
+      const parts = [];
+      if (alert.capData.cutPct) parts.push(`${alert.capData.cutPct}% capacity cut`);
+      if (alert.capData.cutKt) parts.push(`~${alert.capData.cutKt} kt/yr affected`);
+      if (alert.capData.linesDown) parts.push(`${alert.capData.linesDown} line(s) down`);
+      if (alert.capData.priceMention) parts.push(`LME $${alert.capData.priceMention}/t`);
+      if (parts.length > 0) alert.capData.snippet = parts.join(' · ');
+
+      if (improved) {
+        const isNeg = alert.actionType === 'negative';
+        const oldRate = alert.suggestedRate;
+        const smelterRef = SMELTER_DB[alert.smelterRegion]?.smelters.find(s => s.id === alert.smelterId) || { capacity: alert.smelterCapacity };
+        alert.suggestedRate = calcSuggestedRate(alert.capData, smelterRef, isNeg, alert.headline);
+
+        if (alert.capData.cutPct >= 95) {
+          alert.suggestedStatus = 'offline';
+        } else if (alert.capData.cutPct > 0) {
+          alert.suggestedStatus = 'curtailed';
+        }
+
+        // Re-apply with better data if the rate changed
+        if (alert.suggestedRate !== oldRate) {
+          const smelter = SMELTER_DB[alert.smelterRegion]?.smelters.find(s => s.id === alert.smelterId);
+          if (smelter) {
+            let reason = `Updated from article: `;
+            if (alert.capData.cutPct) reason += `${alert.capData.cutPct}% capacity cut`;
+            else if (alert.capData.linesDown) reason += `${alert.capData.linesDown} line(s) down`;
+            else if (alert.capData.cutKt) reason += `~${alert.capData.cutKt} kt/yr`;
+            reason += ` — ${alert.headline}`;
+
+            addAuditEntry(
+              alert.smelterId, alert.smelterName, alert.smelterRegion,
+              smelter.status, smelter.rate,
+              alert.suggestedStatus, alert.suggestedRate,
+              reason, 'auto-article', alert.link
+            );
+
+            smelter.status = alert.suggestedStatus;
+            smelter.rate = alert.suggestedRate;
+            smelter.notes = alert.headline.substring(0, 80);
+            enriched++;
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('Article enrichment failed:', alert.link, e);
+    }
+    await new Promise(r => setTimeout(r, 500));
+  }
+
+  // Second pass: for smelters still at headline-only quality, try a targeted
+  // Google News search for more specific articles about that smelter
+  const lowQuality = smelterAlerts.filter(a =>
+    !a.dismissed && a.actionType === 'negative' && alertDataQuality(a) <= 1 && !a.targetedSearchDone
+  );
+  for (const alert of lowQuality.slice(0, 3)) {
+    alert.targetedSearchDone = true;
+    try {
+      const searchName = alert.smelterName.replace(/[^a-zA-Z0-9 ]/g, '');
+      const searchUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(searchName + ' aluminium capacity percentage')}&hl=en&gl=US&ceid=US:en`;
+      for (const proxy of PROXIES) {
+        try {
+          const resp = await fetch(proxy.buildUrl(searchUrl), { signal: AbortSignal.timeout(10000) });
+          if (!resp.ok) continue;
+          const text = await resp.text();
+          let items = [];
+          if (proxy.format === 'json') {
+            const data = JSON.parse(text);
+            items = (data.items || []).map(i => ({ title: i.title, description: i.description || '' }));
+          } else {
+            const doc = new DOMParser().parseFromString(text, 'text/xml');
+            doc.querySelectorAll('item').forEach(el => {
+              items.push({
+                title: el.querySelector('title')?.textContent || '',
+                description: (el.querySelector('description')?.textContent || '').replace(/<[^>]*>/g, ' '),
+              });
+            });
+          }
+          // Look for better data in any of the search results
+          for (const item of items.slice(0, 5)) {
+            const combinedText = item.title + ' ' + item.description;
+            const betterData = extractCapacityData(combinedText);
+            if (betterData.cutPct || betterData.linesDown || betterData.cutKt) {
+              if (betterData.cutPct && !alert.capData.cutPct) alert.capData.cutPct = betterData.cutPct;
+              if (betterData.linesDown && !alert.capData.linesDown) {
+                alert.capData.linesDown = betterData.linesDown;
+                alert.capData.totalLines = betterData.totalLines || alert.capData.totalLines;
+              }
+              if (betterData.cutKt && !alert.capData.cutKt) alert.capData.cutKt = betterData.cutKt;
+              // Recalculate rate with new data
+              const smelter = SMELTER_DB[alert.smelterRegion]?.smelters.find(s => s.id === alert.smelterId);
+              if (smelter) {
+                const newRate = calcSuggestedRate(alert.capData, smelter, true, alert.headline);
+                if (newRate !== alert.suggestedRate) {
+                  let reason = `Updated from related news: `;
+                  if (alert.capData.cutPct) reason += `${alert.capData.cutPct}% capacity cut`;
+                  else if (alert.capData.linesDown) reason += `${alert.capData.linesDown} line(s) down`;
+                  else if (alert.capData.cutKt) reason += `~${alert.capData.cutKt} kt/yr`;
+                  reason += ` — ${item.title.replace(/ - [^-]+$/, '').substring(0, 80)}`;
+                  addAuditEntry(alert.smelterId, alert.smelterName, alert.smelterRegion,
+                    smelter.status, smelter.rate, alert.suggestedStatus, newRate,
+                    reason, 'auto-news', alert.link);
+                  alert.suggestedRate = newRate;
+                  if (alert.capData.cutPct >= 95) alert.suggestedStatus = 'offline';
+                  else if (alert.capData.cutPct > 0) alert.suggestedStatus = 'curtailed';
+                  smelter.rate = newRate;
+                  smelter.status = alert.suggestedStatus;
+                  smelter.notes = alert.headline.substring(0, 80);
+                  enriched++;
+                }
+              }
+              break; // Found better data, stop searching
+            }
+          }
+          break; // Proxy worked, stop trying proxies
+        } catch (e) { /* try next proxy */ }
+      }
+    } catch (e) {
+      console.warn('Targeted search failed for', alert.smelterName, e);
+    }
+    await new Promise(r => setTimeout(r, 500));
+  }
+
+  // Mark ALL remaining alerts as fetched so "Fetching article for data..." stops showing
+  for (const a of smelterAlerts) {
+    if (!a.articleFetched) a.articleFetched = true;
+  }
+
+  if (enriched > 0) saveSmelterOverrides();
+  renderSmelters();
+  renderExtrusions();
+  renderAlerts();
+  renderNews();
+  updateMetrics();
+}
+
+let smelterAlerts = [];
+
+function renderAlerts() {
+  const card = document.getElementById('alertsCard');
+  const body = document.getElementById('alertsBody');
+  const countEl = document.getElementById('alertCount');
+
+  const active = smelterAlerts.filter(a => !a.dismissed);
+  countEl.textContent = active.length;
+
+  if (smelterAlerts.length === 0) {
+    card.style.display = 'none';
+    return;
+  }
+
+  card.style.display = '';
+  const shown = smelterAlerts.filter(a => !a.dismissed);
+  const dismissed = smelterAlerts.filter(a => a.dismissed);
+
+  if (shown.length === 0 && dismissed.length > 0) {
+    body.innerHTML = '<div class="no-alerts">All alerts dismissed. <button class="btn btn-sm" onclick="resetDismissed()">Show dismissed</button></div>';
+    return;
+  }
+
+  let html = '';
+  for (const alert of shown) {
+    const typeLabel = alert.actionType === 'negative' ? '&#9888; Possible Curtailment/Shutdown'
+      : alert.actionType === 'positive' ? '&#9989; Possible Restart/Expansion'
+      : alert.actionType === 'risk' ? '&#9888; Geopolitical Risk'
+      : '&#128196; Mentioned in News';
+    const borderColor = alert.actionType === 'negative' ? 'var(--red)' : alert.actionType === 'positive' ? 'var(--green)' : alert.actionType === 'risk' ? 'var(--amber)' : 'var(--blue)';
+
+    // Build extracted data display
+    const dataSnippet = alert.capData?.snippet
+      ? `<div style="margin-top:4px;padding:4px 8px;background:rgba(251,146,60,0.08);border-radius:4px;font-size:0.78rem;color:var(--orange);">&#128202; Extracted from article: <strong>${alert.capData.snippet}</strong></div>`
+      : alert.articleFetched
+        ? `<div style="margin-top:4px;font-size:0.75rem;color:var(--text-dim);">No specific numbers found in article — rate is estimated from headline</div>`
+        : `<div style="margin-top:4px;font-size:0.75rem;color:var(--text-dim);animation:pulse 2s infinite;">Fetching article for data...</div>`;
+
+    // Show capacity impact if available
+    let impactNote = '';
+    if (alert.capData?.cutPct) {
+      const ktLost = Math.round(alert.smelterCapacity * alert.capData.cutPct / 100);
+      impactNote = ` (~${ktLost} kt/yr of ${alert.smelterCapacity} kt/yr)`;
+    } else if (alert.capData?.cutKt) {
+      impactNote = ` (~${alert.capData.cutKt} kt/yr of ${alert.smelterCapacity} kt/yr)`;
+    }
+
+    // Show which keywords triggered this match
+    const matchInfo = alert.matchedWords ? ` <span style="font-size:0.72rem;color:var(--text-dim);">matched: ${[...new Set(alert.matchedWords)].join(', ')}</span>` : '';
+
+    html += `<div class="alert-card" style="border-left-color:${borderColor}">
+      <div class="alert-card-header">
+        <div class="alert-card-title">${typeLabel}<br><strong>${alert.smelterName}</strong> (${alert.smelterRegion})${matchInfo} — currently <span class="status-dot status-${alert.currentStatus}" style="width:8px;height:8px;"></span> ${alert.currentStatus} @ ${alert.currentRate}%${impactNote}</div>
+      </div>
+      ${dataSnippet}
+      <div class="alert-card-meta"><a href="${alert.link}" target="_blank">${alert.headline}</a> · ${alert.source} · ${new Date(alert.date).toLocaleDateString('en-GB', {day:'numeric',month:'short'})}</div>
+      <div class="alert-card-actions">`;
+
+    if (alert.autoApplied) {
+      const rateSource = alert.capData?.cutPct ? `${alert.capData.cutPct}% cut from article` : alert.capData?.linesDown ? `${alert.capData.linesDown} line(s) from article` : 'estimated from headline';
+      html += `<span class="btn btn-sm btn-green" style="cursor:default;">&#10003; Auto-applied: ${alert.suggestedStatus} @ ${alert.suggestedRate}%</span>`;
+    } else if (alert.suggestedStatus != null && alert.suggestedRate != null) {
+      html += `<button class="btn btn-sm btn-orange" onclick="applyAlert('${alert.key}')">Apply: set ${alert.suggestedStatus} @ ${alert.suggestedRate}%</button>`;
+    }
+    html += `<button class="btn btn-sm" onclick="openEditFromAlert('${alert.smelterId}','${alert.smelterRegion}')">Override</button>`;
+    html += `<button class="btn btn-sm" onclick="dismissAlert('${alert.key}')">Dismiss</button>`;
+    html += `</div></div>`;
+  }
+
+  body.innerHTML = html;
+}
+
+function applyAlert(key) {
+  const alert = smelterAlerts.find(a => a.key === key);
+  if (!alert) return;
+
+  const smelter = SMELTER_DB[alert.smelterRegion]?.smelters.find(s => s.id === alert.smelterId);
+  if (smelter) {
+    addAuditEntry(
+      alert.smelterId, alert.smelterName, alert.smelterRegion,
+      smelter.status, smelter.rate,
+      alert.suggestedStatus, alert.suggestedRate,
+      `Manual apply: ${alert.headline}`, 'manual', alert.link
+    );
+    smelter.status = alert.suggestedStatus;
+    smelter.rate = alert.suggestedRate;
+    smelter.notes = alert.headline.substring(0, 80);
+    saveSmelterOverrides();
+    renderSmelters();
+    updateMetrics();
+  }
+  dismissAlert(key);
+}
+
+function dismissAlert(key) {
+  const alert = smelterAlerts.find(a => a.key === key);
+  if (alert) alert.dismissed = true;
+  if (!dismissedAlerts.includes(key)) {
+    dismissedAlerts.push(key);
+    // Keep only last 200 dismissed
+    if (dismissedAlerts.length > 200) dismissedAlerts = dismissedAlerts.slice(-200);
+    localStorage.setItem('al_dismissed_alerts', JSON.stringify(dismissedAlerts));
+  }
+  renderAlerts();
+}
+
+function dismissAllAlerts() {
+  for (const alert of smelterAlerts) {
+    if (!alert.dismissed) {
+      alert.dismissed = true;
+      if (!dismissedAlerts.includes(alert.key)) dismissedAlerts.push(alert.key);
+    }
+  }
+  localStorage.setItem('al_dismissed_alerts', JSON.stringify(dismissedAlerts));
+  renderAlerts();
+}
+
+function resetDismissed() {
+  dismissedAlerts = [];
+  localStorage.setItem('al_dismissed_alerts', '[]');
+  smelterAlerts.forEach(a => a.dismissed = false);
+  renderAlerts();
+}
+
+function openEditFromAlert(smelterId, region) {
+  editMode = true;
+  renderSmelters();
+  const smelter = SMELTER_DB[region]?.smelters.find(s => s.id === smelterId);
+  if (smelter) openEditModal(region, smelter.name);
+}
+
+// ===== THREAT EVENTS =====
+let threatEvents = JSON.parse(localStorage.getItem('al_threat_events') || 'null') || [
+  { date: "2026-03-18", severity: "critical", text: "Middle East escalation — Red Sea shipping disruptions intensify, billet shipments delayed", link: "https://www.reuters.com/world/middle-east/" },
+  { date: "2026-03-10", severity: "critical", text: "Major Middle East smelter region faces heightened conflict risk — supply uncertainty", link: "https://www.aljazeera.com/tag/middle-east/" },
+  { date: "2026-03-05", severity: "warning", text: "LME aluminium breaches $2,700/t — highest since 2022 spike", link: "https://www.lme.com/metals/non-ferrous/lme-aluminium" },
+  { date: "2026-02-24", severity: "warning", text: "EU discusses additional sanctions on Russian aluminium — Rusal exports at risk", link: "https://www.reuters.com/business/metals-mining/" },
+  { date: "2026-02-18", severity: "warning", text: "Billet premiums for EU delivery jump 15% amid tightening supply", link: "https://www.metalprices.com/" },
+  { date: "2026-02-10", severity: "info", text: "Yunnan smelters begin seasonal curtailment — dry season hydro reduction", link: "https://www.reuters.com/markets/commodities/china-yunnan-province-orders-aluminium-output-cuts-sources-2023-01-06/" },
+  { date: "2026-01-28", severity: "info", text: "China reaffirms 45Mt production cap — no new capacity approvals expected", link: "https://international-aluminium.org/statistics/primary-aluminium-production/" },
+];
+
+// ===== NEWS FEED =====
+let allNewsItems = [];
+let newsFilter = 'all';
+
+const RSS_FEEDS = [
+  // Smelter-specific — broad
+  { url: 'https://news.google.com/rss/search?q=aluminium+smelter+outage+OR+curtailment+OR+shutdown+OR+restart&hl=en&gl=US&ceid=US:en', category: 'smelter' },
+  { url: 'https://news.google.com/rss/search?q=Rusal+OR+Alcoa+OR+Vedanta+OR+Hindalco+OR+Hongqiao+OR+Chalco+aluminium&hl=en&gl=US&ceid=US:en', category: 'smelter' },
+  { url: 'https://news.google.com/rss/search?q=Alba+OR+EGA+OR+Maaden+OR+Qatalum+aluminium+smelter&hl=en&gl=US&ceid=US:en', category: 'smelter' },
+  // Smelter-specific — capacity/percentage detail (catches "cut 19%", "3 lines", etc.)
+  { url: 'https://news.google.com/rss/search?q=aluminium+smelter+capacity+OR+percentage+OR+potline+OR+reduction+line&hl=en&gl=US&ceid=US:en', category: 'smelter' },
+  { url: 'https://news.google.com/rss/search?q=Alba+OR+Bahrain+aluminium+capacity+OR+cut+OR+production&hl=en&gl=US&ceid=US:en', category: 'smelter' },
+  // Geopolitical
+  { url: 'https://news.google.com/rss/search?q=aluminium+sanctions+OR+trade+ban+OR+tariff+OR+embargo&hl=en&gl=US&ceid=US:en', category: 'sanctions' },
+  { url: 'https://news.google.com/rss/search?q=aluminium+supply+disruption+OR+Middle+East+OR+Red+Sea&hl=en&gl=US&ceid=US:en', category: 'geopolitical' },
+  // Market
+  { url: 'https://news.google.com/rss/search?q=aluminium+LME+price+premium+billet&hl=en&gl=US&ceid=US:en', category: 'market' },
+];
+
+// ===== MULTI-PROXY CORS STRATEGY =====
+// Tries multiple proxies in order until one works. Each proxy has a different
+// approach (JSON API vs raw fetch + XML parse) so we handle both.
+const PROXIES = [
+  {
+    name: 'allorigins',
+    buildUrl: (feedUrl) => `https://api.allorigins.win/raw?url=${encodeURIComponent(feedUrl)}`,
+    format: 'xml',
+  },
+  {
+    name: 'corsproxy.io',
+    buildUrl: (feedUrl) => `https://corsproxy.io/?${encodeURIComponent(feedUrl)}`,
+    format: 'xml',
+  },
+  {
+    name: 'rss2json',
+    buildUrl: (feedUrl) => `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feedUrl)}`,
+    format: 'json',
+  },
+];
+
+let workingProxy = null; // Cache the proxy that works to avoid retrying each time
+
+// Extract related article titles from Google News description HTML
+// Google News wraps related articles in <a> tags inside <li> or <ol> elements
+function extractRelatedTitles(descHtml) {
+  if (!descHtml) return '';
+  // Parse description HTML to extract <a> text (related article titles)
+  try {
+    const tempDoc = new DOMParser().parseFromString(`<div>${descHtml}</div>`, 'text/html');
+    const links = tempDoc.querySelectorAll('a');
+    const titles = [];
+    links.forEach(a => {
+      const text = a.textContent?.trim();
+      if (text && text.length > 10) titles.push(text);
+    });
+    return titles.join(' | ');
+  } catch (e) {
+    // Fallback: strip tags
+    return descHtml.replace(/<[^>]*>/g, ' ').replace(/&[^;]+;/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+}
+
+function parseRssXml(xmlText, category) {
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(xmlText, 'text/xml');
+    const items = doc.querySelectorAll('item');
+    const results = [];
+    items.forEach((item, i) => {
+      if (i >= 10) return;
+      const title = item.querySelector('title')?.textContent || '';
+      const link = item.querySelector('link')?.textContent || '';
+      const pubDate = item.querySelector('pubDate')?.textContent || '';
+      const source = item.querySelector('source')?.textContent || extractSource(title);
+      const descriptionRaw = item.querySelector('description')?.textContent || '';
+      // Extract related article titles from HTML, then also strip to plain text
+      const relatedTitles = extractRelatedTitles(descriptionRaw);
+      const descText = descriptionRaw.replace(/<[^>]*>/g, ' ').replace(/&[^;]+;/g, ' ').replace(/\s+/g, ' ').trim();
+      // Merge: plain desc + related titles gives us the richest text for data extraction
+      const fullDesc = (descText + ' ' + relatedTitles).trim();
+      results.push({
+        title,
+        link,
+        pubDate,
+        source,
+        description: fullDesc,
+        category,
+        severity: classifyNewsSeverity(title + ' ' + descText),
+      });
+    });
+    return results;
+  } catch (e) {
+    console.warn('XML parse failed:', e);
+    return [];
+  }
+}
+
+function parseRss2JsonResponse(data, category) {
+  if (data.status === 'ok' && data.items) {
+    return data.items.slice(0, 10).map(item => {
+      const relatedTitles = extractRelatedTitles(item.description || '');
+      const descText = (item.description || '').replace(/<[^>]*>/g, ' ').replace(/&[^;]+;/g, ' ').replace(/\s+/g, ' ').trim();
+      const fullDesc = (descText + ' ' + relatedTitles).trim();
+      return {
+        title: item.title,
+        link: item.link,
+        pubDate: item.pubDate,
+        source: item.author || extractSource(item.title),
+        description: fullDesc,
+        category,
+        severity: classifyNewsSeverity(item.title + ' ' + fullDesc),
+      };
+    });
+  }
+  return [];
+}
+
+async function fetchWithProxy(proxy, feedUrl, category) {
+  const url = proxy.buildUrl(feedUrl);
+  const resp = await fetch(url, { signal: AbortSignal.timeout(12000) });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+
+  if (proxy.format === 'json') {
+    const data = await resp.json();
+    return parseRss2JsonResponse(data, category);
+  } else {
+    const text = await resp.text();
+    if (!text.includes('<item') && !text.includes('<entry')) throw new Error('Not valid RSS');
+    return parseRssXml(text, category);
+  }
+}
+
+async function fetchFeedWithFallback(feed) {
+  // If we already know a working proxy, try it first
+  if (workingProxy) {
+    try {
+      const items = await fetchWithProxy(workingProxy, feed.url, feed.category);
+      if (items.length > 0) return items;
+    } catch (e) {
+      console.warn(`Cached proxy ${workingProxy.name} failed, trying others...`);
+      workingProxy = null;
+    }
+  }
+
+  // Try all proxies in order
+  for (const proxy of PROXIES) {
+    try {
+      const items = await fetchWithProxy(proxy, feed.url, feed.category);
+      if (items.length > 0) {
+        workingProxy = proxy; // Cache for future feeds
+        console.log(`Using proxy: ${proxy.name}`);
+        return items;
+      }
+    } catch (e) {
+      console.warn(`Proxy ${proxy.name} failed for ${feed.category}:`, e.message);
+    }
+  }
+
+  return [];
+}
+
+async function fetchNews() {
+  const feedEl = document.getElementById('newsFeed');
+  feedEl.innerHTML = '<div class="feed-loading">Fetching latest intelligence...<br><span style="font-size:0.8rem;color:var(--text-dim);">Trying multiple data sources...</span></div>';
+  allNewsItems = [];
+
+  // Fetch feeds with a small stagger to avoid rate limiting
+  const results = [];
+  for (let i = 0; i < RSS_FEEDS.length; i++) {
+    const items = await fetchFeedWithFallback(RSS_FEEDS[i]);
+    results.push(items);
+    // Small delay between feeds to be polite to proxy servers
+    if (i < RSS_FEEDS.length - 1) await new Promise(r => setTimeout(r, 300));
+  }
+
+  for (const items of results) {
+    allNewsItems.push(...items);
+  }
+
+  allNewsItems.sort((a, b) => new Date(b.pubDate) - new Date(a.pubDate));
+
+  // Deduplicate
+  const seen = new Set();
+  allNewsItems = allNewsItems.filter(item => {
+    const key = item.title.toLowerCase().substring(0, 60);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  if (allNewsItems.length === 0) {
+    const proxyNames = PROXIES.map(p => p.name).join(', ');
+    feedEl.innerHTML = `
+      <div class="feed-error">
+        All ${PROXIES.length} data proxies failed (${proxyNames}).<br>
+        This usually means your network or firewall is blocking these services.<br><br>
+        <strong>Workaround:</strong> Try opening this file via a local web server instead of directly from disk:<br>
+        <code style="font-size:0.78rem;background:var(--surface);padding:2px 8px;border-radius:4px;">python -m http.server 8080</code> then open <code style="font-size:0.78rem;background:var(--surface);padding:2px 8px;border-radius:4px;">http://localhost:8080</code><br><br>
+        <button class="btn" onclick="fetchNews()">&#8635; Retry All Proxies</button>
+        <button class="btn" style="margin-left:6px;" onclick="workingProxy=null;fetchNews()">Reset Proxy Cache</button>
+      </div>`;
+    return;
+  }
+
+  // Run smelter matching engine
+  smelterAlerts = matchNewsToSmelters(allNewsItems);
+
+  // Run extrusion matching engine
+  extrusionAlerts = matchNewsToExtrusions(allNewsItems);
+  autoApplyExtrusionAlerts(extrusionAlerts);
+
+  // AUTO-APPLY: immediately adjust smelter capacities from news data
+  const applied = autoApplyAlerts();
+  if (applied > 0) console.log(`Auto-applied ${applied} capacity changes on load`);
+
+  renderAlerts();
+  renderSmelters(); // Re-render with updated rates
+  renderExtrusions();
+  renderNews();
+  updateMetrics();
+
+  // Async: fetch actual articles for richer data, then re-apply with better numbers
+  enrichAlertsFromArticles();
+}
+
+function extractSource(title) {
+  const dash = title.lastIndexOf(' - ');
+  return dash > 0 ? title.substring(dash + 3) : '';
+}
+
+function classifyNewsSeverity(title) {
+  const t = title.toLowerCase();
+  if (/(war|attack|bomb|strike|escalat|conflict|crisis|halt|shut|offline|emergency|sanction.*ban)/.test(t)) return 'critical';
+  if (/(curtail|sanction|disrupt|surge|spike|shortage|restrict|tension|risk|delay|jump)/.test(t)) return 'warning';
+  if (/(market|price|trade|premium|supply|demand|outlook)/.test(t)) return 'watch';
+  return 'info';
+}
+
+function filterNews(cat, tabEl) {
+  newsFilter = cat;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  if (tabEl) tabEl.classList.add('active');
+  renderNews();
+}
+
+// ===== SMELTER → NEWS FILTER + DETAIL PANEL =====
+let activeSmelterFilter = null; // { id, name, region, smelter, keywords[], patterns[] }
+
+function filterNewsBySmelter(smelterId, region) {
+  const smelter = SMELTER_DB[region]?.smelters.find(s => s.id === smelterId);
+  if (!smelter) return;
+
+  // Toggle off if clicking same smelter
+  if (activeSmelterFilter && activeSmelterFilter.id === smelterId) {
+    clearSmelterNewsFilter();
+    return;
+  }
+
+  // Build keyword list
+  const keywords = [];
+  const nameWords = smelter.name.replace(/[+()]/g, '').split(/\s+/).filter(w => w.length > 2 && !KEYWORD_STOPLIST.has(w.toLowerCase()));
+  const ownerWords = smelter.owner.split(/[\s\/,]+/).filter(w => w.length > 3 && !KEYWORD_STOPLIST.has(w.toLowerCase()));
+  keywords.push(...nameWords, ...ownerWords);
+  const locWords = smelter.location.split(/[\s\/,]+/).filter(w => w.length > 3 && !KEYWORD_STOPLIST.has(w.toLowerCase()));
+  keywords.push(...locWords);
+
+  activeSmelterFilter = {
+    id: smelterId,
+    name: smelter.name,
+    region,
+    smelter,
+    keywords: [...new Set(keywords)],
+    patterns: [...new Set(keywords)].map(w => new RegExp('\\b' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i')),
+  };
+
+  newsFilter = 'all';
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelector('.tab')?.classList.add('active');
+
+  renderNews();
+  renderSmelters();
+}
+
+function clearSmelterNewsFilter() {
+  activeSmelterFilter = null;
+  renderNews();
+  renderSmelters();
+}
+
+function renderNews() {
+  const feedEl = document.getElementById('newsFeed');
+  let filtered = newsFilter === 'all' ? allNewsItems : allNewsItems.filter(n => n.category === newsFilter);
+
+  // Apply smelter filter if active
+  if (activeSmelterFilter) {
+    filtered = allNewsItems.filter(item => {
+      const text = item.title + ' ' + (item.description || '');
+      return activeSmelterFilter.patterns.some(p => p.test(text));
+    });
+  }
+
+  // ===== SMELTER DETAIL PANEL (shown when a smelter is clicked) =====
+  let detailPanel = '';
+  if (activeSmelterFilter) {
+    const s = activeSmelterFilter.smelter;
+    const history = getAuditForSmelter(activeSmelterFilter.id);
+    const statusColor = s.status === 'running' ? 'var(--green)' : s.status === 'curtailed' ? 'var(--amber)' : 'var(--red)';
+
+    // Smelter summary card
+    detailPanel += `<div style="padding:12px;margin-bottom:10px;background:rgba(129,140,248,0.08);border:1px solid rgba(129,140,248,0.25);border-radius:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <div>
+          <strong style="font-size:1rem;">${s.name}</strong>
+          <span style="font-size:0.82rem;color:var(--text-dim);margin-left:8px;">${s.owner} · ${s.location}</span>
+        </div>
+        <button class="btn btn-sm" onclick="clearSmelterNewsFilter()">&#10005; Close</button>
+      </div>
+      <div style="display:flex;gap:16px;font-size:0.85rem;align-items:center;">
+        <span><span class="status-dot status-${s.status}"></span> ${s.status.toUpperCase()}</span>
+        <span>Rate: <strong style="color:${statusColor}">${s.rate}%</strong></span>
+        <span>Capacity: ${CAPACITY_SOURCES[s.id] ? `<a href="${CAPACITY_SOURCES[s.id]}" target="_blank" style="color:var(--blue)">${s.capacity} kt/yr &#8599;</a>` : `${s.capacity} kt/yr`}</span>
+        <span>Effective: ~${Math.round(s.capacity * s.rate / 100)} kt/yr</span>
+      </div>
+      ${s.notes ? `<div style="margin-top:6px;font-size:0.8rem;color:var(--text-dim);">${s.notes}</div>` : ''}
+    </div>`;
+
+    // Change history
+    if (history.length > 0) {
+      detailPanel += `<div style="margin-bottom:10px;">
+        <div style="font-size:0.82rem;font-weight:600;margin-bottom:6px;color:var(--accent);">Change History</div>`;
+      for (const entry of history.slice(0, 10)) {
+        const date = new Date(entry.timestamp);
+        const dateStr = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        const sourceIcon = entry.source === 'auto-news' ? '&#9889;' : entry.source === 'auto-article' ? '&#128196;' : '&#9998;';
+        const sourceLabel = entry.source === 'auto-news' ? 'Auto (headline)' : entry.source === 'auto-article' ? 'Auto (article)' : 'Manual';
+        const rateChange = entry.oldRate !== entry.newRate ? `${entry.oldRate}% &#8594; <strong>${entry.newRate}%</strong>` : `${entry.newRate}%`;
+        const statusChange = entry.oldStatus !== entry.newStatus ? `${entry.oldStatus} &#8594; <strong>${entry.newStatus}</strong>` : entry.newStatus;
+
+        detailPanel += `<div style="padding:6px 10px;margin-bottom:4px;background:var(--surface2);border-radius:4px;font-size:0.8rem;border-left:3px solid ${entry.source.startsWith('auto') ? 'var(--orange)' : 'var(--accent)'};">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span>${sourceIcon} ${sourceLabel} · ${statusChange} · ${rateChange}</span>
+            <span style="color:var(--text-dim);font-size:0.75rem;">${dateStr}</span>
+          </div>
+          <div style="color:var(--text-dim);margin-top:2px;">${entry.reason}</div>
+          ${entry.link ? `<a href="${entry.link}" target="_blank" style="font-size:0.75rem;color:var(--blue);">Source article &#8599;</a>` : ''}
+        </div>`;
+      }
+      detailPanel += `</div>`;
+    } else {
+      const entityLabel = activeSmelterFilter.isExtrusion ? 'extruder' : 'smelter';
+      detailPanel += `<div style="font-size:0.8rem;color:var(--text-dim);margin-bottom:10px;padding:8px;background:var(--surface2);border-radius:4px;">No capacity changes recorded yet for this ${entityLabel}.</div>`;
+    }
+
+    detailPanel += `<div style="font-size:0.82rem;font-weight:600;margin-bottom:6px;">Related News</div>`;
+  }
+
+  if (filtered.length === 0 && activeSmelterFilter) {
+    feedEl.innerHTML = detailPanel + `<div class="feed-error">No news articles found for ${activeSmelterFilter.name} in the current feed.</div>`;
+    return;
+  } else if (filtered.length === 0) {
+    feedEl.innerHTML = '<div class="feed-error">No items in this category</div>';
+    return;
+  }
+
+  const newsHtml = filtered.slice(0, 30).map(item => {
+    const tagClass = `tag-${item.severity}`;
+    const tagLabel = item.severity.charAt(0).toUpperCase() + item.severity.slice(1);
+    const date = new Date(item.pubDate);
+    const dateStr = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    const cleanTitle = item.title.replace(/ - [^-]+$/, '');
+
+    const hasSmelterMatch = smelterAlerts.some(a => a.headline === cleanTitle);
+    const hasExtrusionMatch = extrusionAlerts.some(a => a.headline === cleanTitle);
+    let matchTag = '';
+    if (hasSmelterMatch) matchTag += '<span class="news-tag tag-smelter-match">Smelter Match</span>';
+    if (hasExtrusionMatch) matchTag += '<span class="news-tag" style="background:var(--accent);color:#fff;font-size:0.7rem;padding:2px 6px;border-radius:3px;margin-left:4px;">Extruder Match</span>';
+
+    return `
+      <div class="news-item" data-category="${item.category}">
+        <a href="${item.link}" target="_blank">${cleanTitle}</a>
+        <div class="news-meta">
+          <span class="news-tag ${tagClass}">${tagLabel}</span>
+          ${matchTag}
+          <span>${item.source}</span>
+          <span>${dateStr}</span>
+        </div>
+      </div>`;
+  }).join('');
+
+  feedEl.innerHTML = detailPanel + newsHtml;
+}
+
+// ===== SMELTER TRACKER =====
+let editMode = false;
+let editingSmelterId = null;
+
+function loadSmelterOverrides() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('al_smelter_overrides') || '{}');
+    for (const region in saved) {
+      if (SMELTER_DB[region]) {
+        for (const override of saved[region]) {
+          const s = SMELTER_DB[region].smelters.find(x => x.name === override.name);
+          if (s) {
+            if (override.status) s.status = override.status;
+            if (override.rate !== undefined) s.rate = override.rate;
+            if (override.notes !== undefined) s.notes = override.notes;
+          }
+        }
+      }
+    }
+  } catch(e) {}
+}
+
+function saveSmelterOverrides() {
+  const overrides = {};
+  for (const region in SMELTER_DB) {
+    overrides[region] = SMELTER_DB[region].smelters.map(s => ({
+      name: s.name, status: s.status, rate: s.rate, notes: s.notes
+    }));
+  }
+  localStorage.setItem('al_smelter_overrides', JSON.stringify(overrides));
+}
+
+// ===== EXPORT / IMPORT STATE =====
+// Allows sharing dashboard state with colleagues via Teams/SharePoint
+
+function exportState() {
+  const state = {
+    version: ENGINE_VERSION,
+    exportedAt: new Date().toISOString(),
+    exportedBy: 'Aluminium Threat Monitor',
+    smelterOverrides: {},
+    auditLog: auditLog,
+    threatEvents: threatEvents,
+    dismissedAlerts: dismissedAlerts,
+  };
+
+  // Save current smelter states
+  for (const region in SMELTER_DB) {
+    state.smelterOverrides[region] = SMELTER_DB[region].smelters.map(s => ({
+      name: s.name, id: s.id, status: s.status, rate: s.rate, notes: s.notes
+    }));
+  }
+
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  const dateStr = new Date().toISOString().slice(0, 10);
+  a.download = `threat-monitor-state-${dateStr}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function importState(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const state = JSON.parse(e.target.result);
+
+      if (!state.smelterOverrides || !state.exportedBy) {
+        alert('Invalid state file. Make sure you selected a Threat Monitor export file.');
+        return;
+      }
+
+      const importDate = state.exportedAt ? new Date(state.exportedAt).toLocaleString() : 'unknown';
+      if (!confirm(`Import state from ${importDate}?\n\nThis will replace your current smelter data, audit log, and threat events.`)) return;
+
+      // Apply smelter overrides
+      for (const region in state.smelterOverrides) {
+        if (SMELTER_DB[region]) {
+          for (const override of state.smelterOverrides[region]) {
+            const s = SMELTER_DB[region].smelters.find(x => x.name === override.name || x.id === override.id);
+            if (s) {
+              if (override.status) s.status = override.status;
+              if (override.rate !== undefined) s.rate = override.rate;
+              if (override.notes !== undefined) s.notes = override.notes;
+            }
+          }
+        }
+      }
+
+      // Apply audit log
+      if (state.auditLog && Array.isArray(state.auditLog)) {
+        auditLog = state.auditLog;
+        localStorage.setItem('al_audit_log', JSON.stringify(auditLog));
+      }
+
+      // Apply threat events
+      if (state.threatEvents && Array.isArray(state.threatEvents)) {
+        threatEvents = state.threatEvents;
+        localStorage.setItem('al_threat_events', JSON.stringify(threatEvents));
+      }
+
+      // Apply dismissed alerts
+      if (state.dismissedAlerts && Array.isArray(state.dismissedAlerts)) {
+        dismissedAlerts = state.dismissedAlerts;
+        localStorage.setItem('al_dismissed_alerts', JSON.stringify(dismissedAlerts));
+      }
+
+      saveSmelterOverrides();
+      renderSmelters();
+      renderAlerts();
+      renderTimeline();
+      updateMetrics();
+
+      // Show success feedback
+      const btn = document.querySelector('[onclick*="importFile"]');
+      if (btn) {
+        const orig = btn.innerHTML;
+        btn.innerHTML = '&#10003; Imported!';
+        btn.style.color = '#4ade80';
+        setTimeout(() => { btn.innerHTML = orig; btn.style.color = ''; }, 3000);
+      }
+    } catch (err) {
+      alert('Failed to parse state file: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+  event.target.value = ''; // Reset so same file can be re-imported
+}
+
+function renderSmelters() {
+  const el = document.getElementById('smelterTracker');
+  let html = '';
+
+  for (const [region, data] of Object.entries(SMELTER_DB)) {
+    const totalCap = data.smelters.reduce((s, x) => s + x.capacity, 0);
+    const effectiveCap = data.smelters.reduce((s, x) => s + (x.capacity * x.rate / 100), 0);
+
+    html += `<div class="smelter-region">`;
+    html += `<div class="region-header">
+      <span class="region-name">${region}</span>
+      <span class="region-capacity">${(effectiveCap/1000).toFixed(1)} / ${(totalCap/1000).toFixed(1)} Mt/yr effective</span>
+    </div>`;
+
+    for (const s of data.smelters) {
+      const barColor = s.status === 'running' ? 'var(--green)' : s.status === 'curtailed' ? 'var(--amber)' : 'var(--red)';
+
+      // Click behavior: edit mode → open editor, normal mode → filter news
+      let clickHandler, cursorStyle;
+      if (editMode) {
+        clickHandler = `openEditModal('${region}','${s.name}')`;
+        cursorStyle = 'cursor:pointer;';
+      } else {
+        clickHandler = `filterNewsBySmelter('${s.id}','${region}')`;
+        cursorStyle = 'cursor:pointer;';
+      }
+
+      const noteStr = s.notes ? ` <span style="color:var(--text-dim);font-size:0.73rem;">— ${s.notes}</span>` : '';
+
+      // Check if there's an active alert for this smelter
+      const hasAlert = smelterAlerts.some(a => a.smelterId === s.id && !a.dismissed);
+      const alertDot = hasAlert ? '<span class="pulse-dot" style="margin-left:4px;" title="News alert detected"></span>' : '';
+
+      // Highlight if this smelter is the active news filter
+      const isSelected = activeSmelterFilter && activeSmelterFilter.id === s.id;
+      const selectedStyle = isSelected ? 'background:rgba(129,140,248,0.1);border-radius:4px;' : '';
+
+      const capSrc = CAPACITY_SOURCES[s.id];
+      const capHtml = capSrc
+        ? `<a href="${capSrc}" target="_blank" style="color:var(--blue);font-size:0.8rem;text-decoration:none;" onclick="event.stopPropagation()" title="View capacity source">${s.capacity} kt/yr <span style="font-size:0.65rem;">&#8599;</span></a>`
+        : `${s.capacity} kt/yr`;
+
+      html += `<div class="smelter-row" style="${cursorStyle}${selectedStyle}" onclick="${clickHandler}" title="${editMode ? 'Click to edit' : 'Click to filter news'}">
+        <div>
+          <span class="smelter-name">${s.name}</span>${alertDot}${noteStr}<br>
+          <span class="smelter-owner">${s.owner} · ${s.location}</span>
+        </div>
+        <div style="text-align:right; font-size:0.8rem;">${capHtml}</div>
+        <div>
+          <div class="capacity-bar"><div class="capacity-fill" style="width:${s.rate}%; background:${barColor};"></div></div>
+          <div style="font-size:0.72rem; color:var(--text-dim); text-align:center;">${s.rate}%</div>
+        </div>
+        <div style="text-align:center;">
+          <span class="status-dot status-${s.status}" title="${s.status}"></span>
+        </div>
+      </div>`;
+    }
+    html += '</div>';
+  }
+
+  el.innerHTML = html;
+}
+
+let activeTrackerTab = 'smelter';
+
+function switchTrackerTab(tab) {
+  activeTrackerTab = tab;
+  document.querySelectorAll('.tracker-tab').forEach(t => t.classList.remove('active'));
+  document.querySelector(`.tracker-tab[onclick*="${tab}"]`)?.classList.add('active');
+
+  const smelterEl = document.getElementById('smelterTracker');
+  const extrusionEl = document.getElementById('extrusionTracker');
+
+  if (tab === 'smelter') {
+    smelterEl.style.display = '';
+    extrusionEl.style.display = 'none';
+    document.getElementById('trackerTitle').innerHTML = '&#127981; Global Smelter Tracker';
+  } else {
+    smelterEl.style.display = 'none';
+    extrusionEl.style.display = '';
+    document.getElementById('trackerTitle').innerHTML = '&#128296; Global Extruder Tracker';
+    renderExtrusions();
+  }
+}
+
+function renderExtrusions() {
+  const el = document.getElementById('extrusionTracker');
+  let html = '';
+
+  for (const [region, data] of Object.entries(EXTRUSION_DB)) {
+    const totalCap = data.plants.reduce((s, x) => s + x.capacity, 0);
+    const effectiveCap = data.plants.reduce((s, x) => s + (x.capacity * x.rate / 100), 0);
+
+    html += `<div class="smelter-region">`;
+    html += `<div class="region-header">
+      <span class="region-name">${region}</span>
+      <span class="region-capacity">${(effectiveCap/1000).toFixed(1)} / ${(totalCap/1000).toFixed(1)} Mt/yr effective</span>
+    </div>`;
+
+    for (const p of data.plants) {
+      const barColor = p.status === 'running' ? 'var(--green)' : p.status === 'curtailed' ? 'var(--amber)' : 'var(--red)';
+
+      let clickHandler, cursorStyle;
+      if (editMode) {
+        clickHandler = `openExtrusionEditModal('${region}','${p.name.replace(/'/g, "\\'")}')`;
+        cursorStyle = 'cursor:pointer;';
+      } else {
+        clickHandler = `filterNewsByExtrusion('${p.id}','${region}')`;
+        cursorStyle = 'cursor:pointer;';
+      }
+
+      const noteStr = p.notes ? ` <span style="color:var(--text-dim);font-size:0.73rem;">— ${p.notes}</span>` : '';
+      const hasAlert = extrusionAlerts.some(a => a.plantId === p.id);
+      const alertDot = hasAlert ? '<span class="pulse-dot" style="margin-left:4px;" title="News alert detected"></span>' : '';
+
+      const isSelected = activeSmelterFilter && activeSmelterFilter.id === p.id;
+      const selectedStyle = isSelected ? 'background:rgba(129,140,248,0.1);border-radius:4px;' : '';
+
+      const capSrc = CAPACITY_SOURCES[p.id];
+      const capHtml = capSrc
+        ? `<a href="${capSrc}" target="_blank" style="color:var(--blue);font-size:0.8rem;text-decoration:none;" onclick="event.stopPropagation()" title="View capacity source">${p.capacity} kt/yr <span style="font-size:0.65rem;">&#8599;</span></a>`
+        : `${p.capacity} kt/yr`;
+
+      html += `<div class="smelter-row" style="${cursorStyle}${selectedStyle}" onclick="${clickHandler}" title="${editMode ? 'Click to edit' : 'Click to filter news'}">
+        <div>
+          <span class="smelter-name">${p.name}</span>${alertDot}${noteStr}<br>
+          <span class="smelter-owner">${p.owner} · ${p.location}</span>
+        </div>
+        <div style="text-align:right; font-size:0.8rem;">${capHtml}</div>
+        <div>
+          <div class="capacity-bar"><div class="capacity-fill" style="width:${p.rate}%; background:${barColor};"></div></div>
+          <div style="font-size:0.72rem; color:var(--text-dim); text-align:center;">${p.rate}%</div>
+        </div>
+        <div style="text-align:center;">
+          <span class="status-dot status-${p.status}" title="${p.status}"></span>
+        </div>
+      </div>`;
+    }
+    html += '</div>';
+  }
+
+  el.innerHTML = html;
+}
+
+function filterNewsByExtrusion(plantId, region) {
+  let plant = null;
+  for (const [r, data] of Object.entries(EXTRUSION_DB)) {
+    const found = data.plants.find(p => p.id === plantId);
+    if (found) { plant = found; region = r; break; }
+  }
+  if (!plant) return;
+
+  if (activeSmelterFilter && activeSmelterFilter.id === plantId) {
+    clearSmelterNewsFilter();
+    return;
+  }
+
+  const keywords = [];
+  const nameWords = plant.name.replace(/[+()]/g, '').split(/\s+/).filter(w => w.length > 2 && !KEYWORD_STOPLIST.has(w.toLowerCase()));
+  const ownerWords = plant.owner.split(/[\s\/,]+/).filter(w => w.length > 3 && !KEYWORD_STOPLIST.has(w.toLowerCase()));
+  keywords.push(...nameWords, ...ownerWords);
+  const locWords = plant.location.split(/[\s\/,]+/).filter(w => w.length > 3 && !KEYWORD_STOPLIST.has(w.toLowerCase()));
+  keywords.push(...locWords);
+
+  activeSmelterFilter = {
+    id: plantId,
+    name: plant.name,
+    region,
+    smelter: plant, // reuse same structure for detail panel
+    isExtrusion: true,
+    keywords: [...new Set(keywords)],
+    patterns: [...new Set(keywords)].map(w => new RegExp('\\b' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i')),
+  };
+
+  newsFilter = 'all';
+  document.querySelectorAll('.tab:not(.tracker-tab)').forEach(t => t.classList.remove('active'));
+  document.querySelector('.tab:not(.tracker-tab)')?.classList.add('active');
+
+  renderNews();
+  renderExtrusions();
+}
+
+function openExtrusionEditModal(region, name) {
+  const p = EXTRUSION_DB[region]?.plants.find(x => x.name === name);
+  if (!p) return;
+  editingSmelterId = { region, name, isExtrusion: true };
+  document.getElementById('editModalTitle').textContent = `Edit: ${name}`;
+  document.getElementById('editStatus').value = p.status;
+  document.getElementById('editRate').value = p.rate;
+  document.getElementById('editNotes').value = p.notes || '';
+  document.getElementById('editModal').classList.add('show');
+}
+
+function toggleEditMode() {
+  editMode = !editMode;
+  renderSmelters();
+  renderExtrusions();
+}
+
+function openEditModal(region, name) {
+  editingSmelterId = { region, name };
+  const s = SMELTER_DB[region].smelters.find(x => x.name === name);
+  document.getElementById('editModalTitle').textContent = `Edit: ${name}`;
+  document.getElementById('editStatus').value = s.status;
+  document.getElementById('editRate').value = s.rate;
+  document.getElementById('editNotes').value = s.notes || '';
+  document.getElementById('editModal').classList.add('show');
+}
+
+function closeEditModal() {
+  document.getElementById('editModal').classList.remove('show');
+  editingSmelterId = null;
+}
+
+function saveEdit() {
+  if (!editingSmelterId) return;
+
+  // Handle extrusion plants
+  if (editingSmelterId.isExtrusion) {
+    const p = EXTRUSION_DB[editingSmelterId.region]?.plants.find(x => x.name === editingSmelterId.name);
+    if (!p) return;
+    const newStatus = document.getElementById('editStatus').value;
+    const newRate = parseInt(document.getElementById('editRate').value) || 0;
+    const newNotes = document.getElementById('editNotes').value;
+
+    addAuditEntry(p.id, p.name, editingSmelterId.region,
+      p.status, p.rate, newStatus, newRate,
+      `Manual edit: ${newNotes || 'No reason given'}`, 'manual', null
+    );
+
+    p.status = newStatus;
+    p.rate = newRate;
+    p.notes = newNotes;
+    saveExtrusionOverrides();
+    closeEditModal();
+    renderExtrusions();
+    updateMetrics();
+    return;
+  }
+
+  // Handle smelters (original logic)
+  const s = SMELTER_DB[editingSmelterId.region].smelters.find(x => x.name === editingSmelterId.name);
+  const newStatus = document.getElementById('editStatus').value;
+  const newRate = parseInt(document.getElementById('editRate').value) || 0;
+  const newNotes = document.getElementById('editNotes').value;
+
+  addAuditEntry(
+    s.id, s.name, editingSmelterId.region,
+    s.status, s.rate, newStatus, newRate,
+    `Manual edit: ${newNotes || 'No reason given'}`, 'manual', null
+  );
+
+  s.status = newStatus;
+  s.rate = newRate;
+  s.notes = newNotes;
+  saveSmelterOverrides();
+  closeEditModal();
+  renderSmelters();
+  updateMetrics();
+}
+
+// ===== TIMELINE =====
+function renderTimeline() {
+  const el = document.getElementById('timeline');
+  const sorted = [...threatEvents].sort((a, b) => new Date(b.date) - new Date(a.date));
+  el.innerHTML = sorted.map(ev => {
+    const linkHtml = ev.link
+      ? ` <a href="${ev.link}" target="_blank" style="color:var(--blue);font-size:0.75rem;text-decoration:none;white-space:nowrap;">source &#8599;</a>`
+      : '';
+    return `<div class="tl-item tl-${ev.severity}">
+      <div class="tl-date">${new Date(ev.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
+      <div class="tl-text">${ev.text}${linkHtml}</div>
+    </div>`;
+  }).join('');
+}
+
+function showAddEvent() {
+  document.getElementById('eventDate').value = new Date().toISOString().split('T')[0];
+  document.getElementById('eventSeverity').value = 'warning';
+  document.getElementById('eventText').value = '';
+  document.getElementById('eventLink').value = '';
+  document.getElementById('eventModal').classList.add('show');
+}
+
+function closeEventModal() {
+  document.getElementById('eventModal').classList.remove('show');
+}
+
+function saveEvent() {
+  const date = document.getElementById('eventDate').value;
+  const severity = document.getElementById('eventSeverity').value;
+  const text = document.getElementById('eventText').value;
+  const link = document.getElementById('eventLink').value.trim() || null;
+  if (!date || !text) return;
+  threatEvents.push({ date, severity, text, link });
+  localStorage.setItem('al_threat_events', JSON.stringify(threatEvents));
+  closeEventModal();
+  renderTimeline();
+  updateMetrics();
+}
+
+// ===== METRICS =====
+let kpiScope = 'smelters'; // 'smelters', 'extrusions', 'both'
+
+function switchKpiScope(scope) {
+  kpiScope = scope;
+  document.querySelectorAll('.kpi-tab').forEach(t => t.classList.remove('active'));
+  document.querySelector(`.kpi-tab[onclick*="${scope}"]`)?.classList.add('active');
+  updateMetrics();
+}
+
+function updateMetrics() {
+  let totalTracked = 0;
+  let totalCurtailed = 0;
+  const curtailedPlants = []; // for tooltip
+
+  if (kpiScope === 'smelters' || kpiScope === 'both') {
+    for (const region in SMELTER_DB) {
+      for (const s of SMELTER_DB[region].smelters) {
+        totalTracked += s.capacity;
+        if (s.status !== 'running' || s.rate < 100) {
+          const lostKt = Math.round(s.capacity * (1 - s.rate / 100));
+          totalCurtailed += lostKt;
+          if (lostKt > 0) curtailedPlants.push({ name: s.name, type: 'smelter', status: s.status, rate: s.rate, lostKt, reason: BASELINE_REASONS[s.id] || s.notes || '', link: BASELINE_SOURCES[s.id] || CAPACITY_SOURCES[s.id] || null });
+        }
+      }
+    }
+  }
+  if (kpiScope === 'extrusions' || kpiScope === 'both') {
+    for (const region in EXTRUSION_DB) {
+      for (const p of EXTRUSION_DB[region].plants) {
+        totalTracked += p.capacity;
+        if (p.status !== 'running' || p.rate < 100) {
+          const lostKt = Math.round(p.capacity * (1 - p.rate / 100));
+          totalCurtailed += lostKt;
+          if (lostKt > 0) curtailedPlants.push({ name: p.name, type: 'extruder', status: p.status, rate: p.rate, lostKt, reason: BASELINE_REASONS[p.id] || p.notes || '', link: BASELINE_SOURCES[p.id] || CAPACITY_SOURCES[p.id] || null });
+        }
+      }
+    }
+  }
+
+  // Build curtailed breakdown as native title tooltip
+  curtailedPlants.sort((a, b) => b.lostKt - a.lostKt);
+  let ttLines = [];
+  const smelterList = curtailedPlants.filter(p => p.type === 'smelter');
+  const extruderList = curtailedPlants.filter(p => p.type === 'extruder');
+  if (smelterList.length) {
+    ttLines.push('── SMELTERS ──');
+    for (const p of smelterList) {
+      ttLines.push(`  ${p.name} (${p.rate}%)  −${p.lostKt} kt`);
+      if (p.reason) ttLines.push(`     ${p.reason.substring(0, 90)}${p.reason.length > 90 ? '…' : ''}`);
+    }
+  }
+  if (extruderList.length) {
+    if (ttLines.length) ttLines.push('');
+    ttLines.push('── EXTRUDERS ──');
+    for (const p of extruderList) {
+      ttLines.push(`  ${p.name} (${p.rate}%)  −${p.lostKt} kt`);
+      if (p.reason) ttLines.push(`     ${p.reason.substring(0, 90)}${p.reason.length > 90 ? '…' : ''}`);
+    }
+  }
+  if (!ttLines.length) ttLines.push('All plants running at full capacity.');
+  document.getElementById('curtailedCard').title = ttLines.join('\n');
+
+  const capLabel = kpiScope === 'smelters' ? 'Global Smelter Capacity (Mt/yr)' :
+                   kpiScope === 'extrusions' ? 'Global Extruder Capacity (Mt/yr)' :
+                   'Global Combined Capacity (Mt/yr)';
+  const capSourceUrl = kpiScope === 'extrusions'
+    ? 'https://www.alcircle.com/news/with-global-aluminium-extrusion-consumption-around-35-25-mt-in-2025-how-are-various-sectors-and-regions-performing-117663'
+    : 'https://international-aluminium.org/statistics/primary-aluminium-production/';
+  document.getElementById('capLabel').innerHTML = `<a href="${capSourceUrl}" target="_blank" style="color:inherit;text-decoration:none;">${capLabel} <span style="font-size:0.65rem;color:var(--blue);">&#8599;</span></a>`;
+  document.getElementById('globalCapacity').textContent = `~${(totalTracked / 1000).toFixed(1)}`;
+
+  // Coverage vs IAI and secondary context
+  if (kpiScope === 'smelters' || kpiScope === 'both') {
+    const iaiTotal = IAI_REFERENCE.globalTotal;
+    const coveragePct = Math.round((totalTracked / iaiTotal) * 100);
+    const secMt = (SECONDARY_ALUMINIUM.globalRecycled / 1000).toFixed(0);
+    document.getElementById('capChange').innerHTML = `<span style="color:var(--text-dim);font-size:0.72rem;"><a href="${IAI_REFERENCE.source}" target="_blank" style="color:var(--blue);">IAI ${IAI_REFERENCE.year}</a>: ${(iaiTotal/1000).toFixed(1)} Mt produced · tracking ${coveragePct}%</span><br><span style="color:var(--text-dim);font-size:0.68rem;">+ ~${secMt} Mt <a href="${SECONDARY_ALUMINIUM.source}" target="_blank" style="color:var(--blue);">recycled/secondary</a> (${SECONDARY_ALUMINIUM.recycledPct}% of total supply)</span>`;
+  } else {
+    document.getElementById('capChange').textContent = '';
+  }
+
+  // Capacity card tooltip: tracked vs IAI per region
+  if (kpiScope !== 'extrusions') {
+    const capTT = ['── TRACKED vs IAI PRODUCTION (2024) ──', ''];
+    for (const [region, data] of Object.entries(SMELTER_DB)) {
+      const regCap = data.smelters.reduce((s, x) => s + x.capacity, 0);
+      const iaiRef = IAI_REFERENCE.regions[region];
+      const iaiKt = iaiRef ? iaiRef.production : 0;
+      const pct = iaiKt > 0 ? Math.round((regCap / iaiKt) * 100) : '-';
+      capTT.push(`${region}: ${(regCap/1000).toFixed(1)} Mt tracked / ${(iaiKt/1000).toFixed(1)} Mt IAI (${pct}%)`);
+    }
+    capTT.push('', `── SECONDARY / RECYCLED ──`, `~${(SECONDARY_ALUMINIUM.globalRecycled/1000).toFixed(0)} Mt recycled aluminium globally (${SECONDARY_ALUMINIUM.recycledPct}% of total supply)`, SECONDARY_ALUMINIUM.note);
+    document.getElementById('capCard').title = capTT.join('\n');
+  } else {
+    document.getElementById('capCard').title = '';
+  }
+
+  document.getElementById('curtailedPct').textContent = `${(totalCurtailed / 1000).toFixed(1)} Mt`;
+  const curtPct = totalTracked > 0 ? ((totalCurtailed / totalTracked) * 100).toFixed(1) : '0';
+  document.getElementById('curtailedSub').textContent = `${curtPct}% of tracked capacity — hover for detail`;
+
+  // LME price
+  updateLmePrice();
+
+  const critCount = allNewsItems.filter(n => n.severity === 'critical').length;
+  const warnCount = allNewsItems.filter(n => n.severity === 'warning').length;
+  const eventCritical = threatEvents.filter(e => e.severity === 'critical' && daysSince(e.date) < 30).length;
+
+  let activeAlertCount = 0;
+  let alertLabel = '';
+  if (kpiScope === 'smelters' || kpiScope === 'both') {
+    const sc = smelterAlerts.filter(a => !a.dismissed).length;
+    activeAlertCount += sc;
+    alertLabel += `${sc} smelter`;
+  }
+  if (kpiScope === 'extrusions' || kpiScope === 'both') {
+    const ec = extrusionAlerts.filter(a => a.actionType === 'negative' || a.actionType === 'positive').length;
+    activeAlertCount += ec;
+    alertLabel += (alertLabel ? ', ' : '') + `${ec} extruder`;
+  }
+
+  document.getElementById('activeAlerts').textContent = critCount + warnCount;
+  document.getElementById('alertTrend').innerHTML = `<span class="${critCount > 0 ? 'change-up' : ''}">${critCount} critical, ${alertLabel} hits</span>`;
+
+  let threatScore = 0;
+  threatScore += critCount * 3;
+  threatScore += warnCount * 1;
+  threatScore += eventCritical * 4;
+  threatScore += activeAlertCount * 2;
+  if (totalTracked > 0) threatScore += (totalCurtailed / totalTracked) * 30;
+
+  const badge = document.getElementById('threatBadge');
+  if (threatScore >= 15) {
+    badge.textContent = 'HIGH RISK';
+    badge.className = 'threat-badge threat-red';
+  } else if (threatScore >= 6) {
+    badge.textContent = 'ELEVATED';
+    badge.className = 'threat-badge threat-amber';
+  } else {
+    badge.textContent = 'STABLE';
+    badge.className = 'threat-badge threat-green';
+  }
+}
+
+// ===== LME PRICE =====
+// Fetches the aluminium price via metals.dev API (if key configured),
+// then falls back to news scraping, then to a cached manual entry.
+let lmePriceFetched = false;
+
+// Manual price entry — click on the price KPI to set it
+function promptManualLmePrice() {
+  const current = document.getElementById('lmePrice').textContent.replace(/[^0-9.]/g, '') || '';
+  const input = prompt('Enter current LME aluminium price ($/tonne):', current);
+  if (input === null) return; // cancelled
+  const price = parseFloat(input.replace(/[^0-9.]/g, ''));
+  if (!price || price < 500 || price > 10000) { alert('Please enter a realistic price (e.g. 2500)'); return; }
+  const el = document.getElementById('lmePrice');
+  const changeEl = document.getElementById('lmeChange');
+  el.textContent = '$' + Math.round(price).toLocaleString();
+  const now = new Date().toISOString();
+  changeEl.innerHTML = '<span style="color:var(--text-dim);">manual entry</span>';
+  localStorage.setItem('al_manual_lme', JSON.stringify({ price: Math.round(price), ts: now }));
+  lmePriceFetched = true;
+}
+
+async function updateLmePrice() {
+  const el = document.getElementById('lmePrice');
+  const changeEl = document.getElementById('lmeChange');
+  if (lmePriceFetched) return;
+
+  // Strategy 0: metals.dev API (most reliable, needs free API key)
+  const metalsApiKey = localStorage.getItem('al_metals_api_key');
+  if (metalsApiKey) {
+    try {
+      const apiUrl = `https://api.metals.dev/v1/latest?api_key=${encodeURIComponent(metalsApiKey)}&currency=USD&unit=tonne`;
+      const resp = await fetch(apiUrl, { signal: AbortSignal.timeout(10000) });
+      if (resp.ok) {
+        const data = await resp.json();
+        // metals.dev returns { metals: { aluminum: 2500.00, ... } }
+        const price = data?.metals?.aluminum || data?.metals?.aluminium;
+        if (price && price >= 1500 && price <= 5000) {
+          el.textContent = '$' + Math.round(price).toLocaleString();
+          changeEl.innerHTML = '<a href="https://metals.dev" target="_blank" style="color:var(--blue);font-size:0.72rem;">metals.dev live &#8599;</a>';
+          lmePriceFetched = true;
+          return;
+        }
+      }
+    } catch (e) { console.warn('metals.dev API failed:', e); }
+  }
+
+  // Strategy 1: Scrape price-tracking pages via CORS proxy
+  const priceSources = [
+    {
+      url: 'https://www.alumeco.com/metal-prices/aluminium/',
+      name: 'Alumeco',
+      extract: (html) => {
+        const m = html.match(/(?:LME|cash|aluminium)\s*(?:price|cash)?[^0-9]{0,50}?([\d.,]+)\s*(?:USD|US\$|\$|\/t)/i)
+               || html.match(/class="[^"]*price[^"]*"[^>]*>\s*\$?\s*([\d.,]+)/i)
+               || html.match(/([\d]{1},[\d]{3}(?:\.[\d]+)?)\s*(?:USD|$)/i);
+        if (!m) return null;
+        let raw = m[1];
+        if (/^\d{1,2}\.\d{3}/.test(raw)) raw = raw.replace(/\./g, '').replace(',', '.');
+        else raw = raw.replace(/,/g, '');
+        return parseFloat(raw);
+      }
+    },
+    {
+      url: 'https://www.worthwillaluminium.com/aluminum-price/lme/',
+      name: 'Worthwill',
+      extract: (html) => {
+        const m = html.match(/([\d,]+\.?\d*)\s*(?:USD|US\$|\$)\s*(?:\/t|per\s+t)/i)
+               || html.match(/(?:USD|US\$|\$)\s*([\d,]+\.?\d*)\s*(?:\/t|per\s+t)/i)
+               || html.match(/(?:cash|settlement|close)[^0-9]{0,30}([\d,]+\.?\d*)/i);
+        if (!m) return null;
+        return parseFloat(m[1].replace(/,/g, ''));
+      }
+    }
+  ];
+
+  for (const source of priceSources) {
+    for (const proxy of ARTICLE_PROXIES) {
+      try {
+        const resp = await fetch(proxy.buildUrl(source.url), { signal: AbortSignal.timeout(8000) });
+        if (!resp.ok) continue;
+        const html = await resp.text();
+        if (html.length < 200) continue;
+        const price = source.extract(html);
+        if (price && price >= 1500 && price <= 5000) {
+          el.textContent = '$' + Math.round(price).toLocaleString();
+          changeEl.innerHTML = `<a href="${source.url}" target="_blank" style="color:var(--blue);font-size:0.72rem;">${source.name} &#8599;</a>`;
+          lmePriceFetched = true;
+          return;
+        }
+      } catch (e) { /* try next proxy */ }
+    }
+  }
+
+  // Strategy 2: Google News RSS price extraction
+  const priceSearchUrl = 'https://news.google.com/rss/search?q=aluminium+price+per+tonne+LME&hl=en&gl=US&ceid=US:en';
+  const FORECAST_WORDS = /\b(forecast|predict|could\s+reach|may\s+hit|expected\s+to|outlook|projection|pushing\s+it\s+above|sparks?\s+revised|could\s+push|could\s+surge|analysts?\s+expect)\b/i;
+
+  for (const proxy of PROXIES) {
+    try {
+      const feedUrl = proxy.buildUrl(priceSearchUrl);
+      const resp = await fetch(feedUrl, { signal: AbortSignal.timeout(10000) });
+      if (!resp.ok) continue;
+      const text = await resp.text();
+      let items = [];
+      if (proxy.format === 'json') {
+        const data = JSON.parse(text);
+        items = (data.items || []).map(i => ({ title: i.title || '', desc: i.description || '', link: i.link || '', date: new Date(i.pubDate || i.published || Date.now()) }));
+      } else {
+        const doc = new DOMParser().parseFromString(text, 'text/xml');
+        doc.querySelectorAll('item').forEach(el => {
+          items.push({ title: el.querySelector('title')?.textContent || '', desc: (el.querySelector('description')?.textContent || '').replace(/<[^>]*>/g, ' '), link: el.querySelector('link')?.textContent || '', date: new Date(el.querySelector('pubDate')?.textContent || Date.now()) });
+        });
+      }
+      const candidates = [];
+      for (const item of items) {
+        const combined = item.title + ' ' + item.desc;
+        if (FORECAST_WORDS.test(combined)) continue;
+        if (/above\s+\$[\d,]+/i.test(item.title)) continue;
+        const allMatches = combined.matchAll(/\$\s*([\d,]+(?:\.\d{1,2})?)\s*(?:\/t|per\s+(?:metric\s+)?tonn)/gi);
+        for (const m of allMatches) {
+          const price = parseFloat(m[1].replace(/,/g, ''));
+          if (price >= 1500 && price <= 5000) candidates.push({ price, date: item.date, title: item.title, link: item.link });
+        }
+        const usdMatch = combined.match(/(?:USD|dollars?)\s*([\d,]+(?:\.\d{1,2})?)\s*(?:per\s+(?:metric\s+)?tonn|\/t)/i)
+                      || combined.match(/([\d,]+(?:\.\d{1,2})?)\s*(?:USD|dollars?)\s*(?:per\s+(?:metric\s+)?tonn|\/t)/i);
+        if (usdMatch) {
+          const price = parseFloat(usdMatch[1].replace(/,/g, ''));
+          if (price >= 1500 && price <= 5000) candidates.push({ price, date: item.date, title: item.title, link: item.link });
+        }
+      }
+      if (candidates.length >= 2) {
+        const prices = candidates.map(c => c.price).sort((a, b) => a - b);
+        const median = prices[Math.floor(prices.length / 2)];
+        candidates.forEach(c => { c.outlier = c.price > median * 1.20; });
+      }
+      const valid = candidates.filter(c => !c.outlier);
+      if (valid.length > 0) {
+        valid.sort((a, b) => b.date - a.date);
+        const best = valid[0];
+        el.textContent = '$' + Math.round(best.price).toLocaleString();
+        // Truncate title for display, link to source article
+        const shortTitle = best.title.length > 40 ? best.title.substring(0, 37) + '...' : best.title;
+        const srcHtml = best.link
+          ? `<a href="${best.link}" target="_blank" style="color:var(--blue);font-size:0.72rem;" title="${best.title.replace(/"/g,'&quot;')}">${shortTitle} &#8599;</a>`
+          : '<span style="color:var(--text-dim);font-size:0.72rem;">from news</span>';
+        changeEl.innerHTML = srcHtml;
+        lmePriceFetched = true;
+        return;
+      }
+      if (items.length > 0) break;
+    } catch (e) { /* try next proxy */ }
+  }
+
+  // Strategy 3: Check for a recent manual entry in localStorage
+  try {
+    const manual = JSON.parse(localStorage.getItem('al_manual_lme') || 'null');
+    if (manual && manual.price) {
+      const ageHrs = (Date.now() - new Date(manual.ts).getTime()) / 3600000;
+      const ageLabel = ageHrs < 1 ? 'just now' : ageHrs < 24 ? Math.round(ageHrs) + 'h ago' : Math.round(ageHrs / 24) + 'd ago';
+      el.textContent = '$' + Math.round(manual.price).toLocaleString();
+      changeEl.innerHTML = `<span style="color:var(--text-dim);">manual (${ageLabel})</span>`;
+      lmePriceFetched = true;
+      return;
+    }
+  } catch (e) {}
+
+  // No price available — show clickable prompt
+  el.textContent = '--';
+  changeEl.innerHTML = '<span style="color:var(--text-dim);font-size:0.7rem;">click to enter &bull; <a href="https://www.lme.com/metals/non-ferrous/lme-aluminium" target="_blank" style="color:var(--blue);">LME.com</a></span>';
+}
+
+function daysSince(dateStr) {
+  return (Date.now() - new Date(dateStr).getTime()) / 86400000;
+}
+
+// ===== DATAVERSE INTEGRATION =====
+// Syncs smelter state to Microsoft Dataverse so all colleagues share the same data.
+// Requires: Azure AD app registration + Dataverse table.
+
+let dvConfig = JSON.parse(localStorage.getItem('al_dv_config') || 'null');
+let dvAccessToken = null;
+let msalInstance = null;
+let dvConnected = false;
+
+function openSettings() {
+  const overlay = document.getElementById('settingsOverlay');
+  overlay.classList.add('active');
+  if (dvConfig) {
+    document.getElementById('cfgClientId').value = dvConfig.clientId || '';
+    document.getElementById('cfgTenantId').value = dvConfig.tenantId || '';
+    document.getElementById('cfgDataverseUrl').value = dvConfig.dataverseUrl || '';
+    document.getElementById('cfgTableName').value = dvConfig.tableName || 'cr_smelterstate';
+  }
+  // Load metals API key separately
+  const metalsKey = localStorage.getItem('al_metals_api_key') || '';
+  document.getElementById('cfgMetalsApiKey').value = metalsKey;
+}
+
+function closeSettings() {
+  document.getElementById('settingsOverlay').classList.remove('active');
+}
+
+async function initMsal() {
+  if (!dvConfig || !dvConfig.clientId || !dvConfig.tenantId) return false;
+  if (!window.msal) { console.warn('MSAL.js not loaded'); return false; }
+
+  try {
+    msalInstance = new msal.PublicClientApplication({
+      auth: {
+        clientId: dvConfig.clientId,
+        authority: `https://login.microsoftonline.com/${dvConfig.tenantId}`,
+        redirectUri: window.location.origin + window.location.pathname,
+      },
+      cache: { cacheLocation: 'localStorage' },
+    });
+    await msalInstance.initialize();
+    return true;
+  } catch (e) {
+    console.error('MSAL init failed:', e);
+    return false;
+  }
+}
+
+async function getDvToken() {
+  if (!msalInstance) return null;
+
+  const baseUrl = dvConfig.dataverseUrl.replace(/\/$/, '');
+  const scopes = [`${baseUrl}/.default`];
+
+  // Try silent token first (cached)
+  const accounts = msalInstance.getAllAccounts();
+  if (accounts.length > 0) {
+    try {
+      const resp = await msalInstance.acquireTokenSilent({ scopes, account: accounts[0] });
+      dvAccessToken = resp.accessToken;
+      return dvAccessToken;
+    } catch (e) { /* silent failed, try popup */ }
+  }
+
+  // Interactive login
+  try {
+    const resp = await msalInstance.acquireTokenPopup({ scopes });
+    dvAccessToken = resp.accessToken;
+    return dvAccessToken;
+  } catch (e) {
+    console.error('Token acquisition failed:', e);
+    return null;
+  }
+}
+
+async function dvFetch(endpoint, options = {}) {
+  const token = await getDvToken();
+  if (!token) return null;
+
+  const baseUrl = dvConfig.dataverseUrl.replace(/\/$/, '');
+  const url = `${baseUrl}/api/data/v9.2/${endpoint}`;
+
+  const resp = await fetch(url, {
+    ...options,
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'OData-MaxVersion': '4.0',
+      'OData-Version': '4.0',
+      'Accept': 'application/json',
+      'Content-Type': 'application/json; charset=utf-8',
+      ...(options.headers || {}),
+    },
+  });
+
+  if (resp.status === 204) return { ok: true }; // No content (successful write)
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    console.error(`Dataverse API error ${resp.status}:`, errText);
+    return null;
+  }
+  return resp.json();
+}
+
+// Load smelter state from Dataverse
+async function dvLoadState() {
+  if (!dvConnected) return false;
+
+  try {
+    const table = dvConfig.tableName || 'cr_smelterstate';
+    const data = await dvFetch(`${table}s?$orderby=cr_region,cr_smeltername`);
+    if (!data || !data.value) return false;
+
+    let applied = 0;
+    for (const row of data.value) {
+      for (const region in SMELTER_DB) {
+        const smelter = SMELTER_DB[region].smelters.find(s => s.id === row.cr_smelterid);
+        if (smelter) {
+          if (row.cr_status) smelter.status = row.cr_status;
+          if (row.cr_rate !== undefined && row.cr_rate !== null) smelter.rate = row.cr_rate;
+          if (row.cr_notes !== undefined) smelter.notes = row.cr_notes || '';
+          applied++;
+          break;
+        }
+      }
+    }
+    console.log(`Loaded ${applied} smelter states from Dataverse`);
+    saveSmelterOverrides(); // Cache locally too
+    return true;
+  } catch (e) {
+    console.error('Failed to load from Dataverse:', e);
+    return false;
+  }
+}
+
+// Save all smelter states to Dataverse (upsert by smelter ID)
+async function dvSaveState() {
+  if (!dvConnected) return false;
+
+  try {
+    const table = dvConfig.tableName || 'cr_smelterstate';
+    let saved = 0;
+
+    for (const region in SMELTER_DB) {
+      for (const smelter of SMELTER_DB[region].smelters) {
+        const payload = {
+          cr_smelterid: smelter.id,
+          cr_smeltername: smelter.name,
+          cr_region: region,
+          cr_status: smelter.status,
+          cr_rate: smelter.rate,
+          cr_notes: smelter.notes || '',
+          cr_capacity: smelter.capacity,
+          cr_lastupdated: new Date().toISOString(),
+        };
+
+        // Upsert: use smelter ID as alternate key
+        const result = await dvFetch(`${table}s(cr_smelterid='${smelter.id}')`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+          headers: { 'If-Match': '*', 'Prefer': 'return=minimal' },
+        });
+
+        if (result) saved++;
+      }
+    }
+    console.log(`Saved ${saved} smelter states to Dataverse`);
+    return true;
+  } catch (e) {
+    console.error('Failed to save to Dataverse:', e);
+    return false;
+  }
+}
+
+function updateSyncBadge(connected, text) {
+  const badge = document.getElementById('syncStatus');
+  if (badge) {
+    badge.className = `sync-status ${connected ? 'connected' : 'disconnected'}`;
+    badge.textContent = text || (connected ? 'Synced' : 'Local only');
+  }
+  dvConnected = connected;
+}
+
+async function testAndSaveConfig() {
+  const statusEl = document.getElementById('dvConnectionStatus');
+  statusEl.style.display = 'block';
+  statusEl.innerHTML = '&#8987; Connecting...';
+  statusEl.style.color = 'var(--text)';
+
+  // Save metals API key (independent of Dataverse)
+  const metalsApiKey = document.getElementById('cfgMetalsApiKey').value.trim();
+  if (metalsApiKey) {
+    localStorage.setItem('al_metals_api_key', metalsApiKey);
+  } else {
+    localStorage.removeItem('al_metals_api_key');
+  }
+  // Re-trigger price fetch with new key
+  lmePriceFetched = false;
+  updateLmePrice();
+
+  dvConfig = {
+    clientId: document.getElementById('cfgClientId').value.trim(),
+    tenantId: document.getElementById('cfgTenantId').value.trim(),
+    dataverseUrl: document.getElementById('cfgDataverseUrl').value.trim().replace(/\/$/, ''),
+    tableName: document.getElementById('cfgTableName').value.trim() || 'cr_smelterstate',
+  };
+
+  // Allow saving just the API key without Dataverse config
+  if (!dvConfig.clientId && !dvConfig.tenantId && !dvConfig.dataverseUrl) {
+    statusEl.innerHTML = metalsApiKey ? '&#9989; Metals API key saved. Dataverse not configured.' : 'No settings configured.';
+    statusEl.style.color = 'var(--text-dim)';
+    statusEl.style.display = 'block';
+    localStorage.setItem('al_dv_config', JSON.stringify(dvConfig));
+    return;
+  }
+
+  if (!dvConfig.clientId || !dvConfig.tenantId || !dvConfig.dataverseUrl) {
+    statusEl.innerHTML = '&#10060; Please fill in all Dataverse fields (or leave all empty).';
+    statusEl.style.color = 'var(--red)';
+    return;
+  }
+
+  const msalOk = await initMsal();
+  if (!msalOk) {
+    statusEl.innerHTML = '&#10060; Failed to initialize authentication. Check Client ID and Tenant ID.';
+    statusEl.style.color = 'var(--red)';
+    return;
+  }
+
+  const token = await getDvToken();
+  if (!token) {
+    statusEl.innerHTML = '&#10060; Authentication failed. Make sure the app has Dynamics CRM permissions.';
+    statusEl.style.color = 'var(--red)';
+    return;
+  }
+
+  // Test connection by fetching WhoAmI
+  const whoami = await dvFetch('WhoAmI');
+  if (!whoami) {
+    statusEl.innerHTML = '&#10060; Connected to Azure AD but Dataverse API call failed. Check the Environment URL.';
+    statusEl.style.color = 'var(--red)';
+    return;
+  }
+
+  // Success!
+  localStorage.setItem('al_dv_config', JSON.stringify(dvConfig));
+  updateSyncBadge(true, 'Connected');
+  statusEl.innerHTML = '&#9989; Connected! User: ' + (whoami.UserId || 'OK');
+  statusEl.style.color = 'var(--green)';
+
+  // Initial sync: push current state to Dataverse
+  await dvSaveState();
+
+  setTimeout(() => closeSettings(), 2000);
+}
+
+// Auto-connect on page load if config exists
+async function dvAutoConnect() {
+  if (!dvConfig || !dvConfig.clientId) {
+    updateSyncBadge(false, 'Local only');
+    return;
+  }
+
+  const msalOk = await initMsal();
+  if (!msalOk) { updateSyncBadge(false, 'Auth error'); return; }
+
+  // Try silent token (no popup on load)
+  const accounts = msalInstance.getAllAccounts();
+  if (accounts.length === 0) {
+    updateSyncBadge(false, 'Sign in needed');
+    return;
+  }
+
+  const baseUrl = dvConfig.dataverseUrl.replace(/\/$/, '');
+  try {
+    const resp = await msalInstance.acquireTokenSilent({
+      scopes: [`${baseUrl}/.default`],
+      account: accounts[0],
+    });
+    dvAccessToken = resp.accessToken;
+    updateSyncBadge(true, 'Connected');
+
+    // Load latest state from Dataverse
+    await dvLoadState();
+    renderSmelters();
+    updateMetrics();
+  } catch (e) {
+    updateSyncBadge(false, 'Session expired');
+  }
+}
+
+// Hook into saveSmelterOverrides to also push to Dataverse
+const _origSaveSmelterOverrides = saveSmelterOverrides;
+saveSmelterOverrides = function() {
+  _origSaveSmelterOverrides();
+  if (dvConnected) {
+    dvSaveState().then(() => {
+      updateSyncBadge(true, 'Synced ' + new Date().toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' }));
+    }).catch(() => {
+      updateSyncBadge(false, 'Sync error');
+    });
+  }
+};
+
+// ===== INIT =====
+async function refreshAll() {
+  const btn = document.getElementById('refreshBtn');
+  btn.innerHTML = '<span class="refresh-spin" style="display:inline-block;">&#8635;</span> Refreshing...';
+
+  // If Dataverse is connected, load latest shared state first
+  if (dvConnected) {
+    updateSyncBadge(true, 'Syncing...');
+    await dvLoadState();
+  } else {
+    loadSmelterOverrides();
+  }
+
+  renderSmelters();
+  renderExtrusions();
+  renderTimeline();
+  await fetchNews();
+  updateMetrics();
+
+  // If Dataverse is connected, push any news-derived changes back
+  if (dvConnected) {
+    await dvSaveState();
+    updateSyncBadge(true, 'Synced ' + new Date().toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' }));
+  }
+
+  document.getElementById('lastUpdate').textContent = 'Updated: ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  btn.innerHTML = '&#8635; Refresh';
+}
+
+// Start up: auto-connect to Dataverse if configured, then refresh
+dvAutoConnect().then(() => refreshAll());
+setInterval(refreshAll, 15 * 60 * 1000);
+</script>
+</body>
+</html>
